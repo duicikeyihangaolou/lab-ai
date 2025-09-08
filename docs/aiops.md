@@ -9,63 +9,75 @@
 
 ### 1.1 课程定位
 
-入门启蒙课，帮助学员建立AIOps核心认知，明确“为何需要智能运维”“智能运维与传统运维的差异”，为后续技术模块铺垫。
+入门启蒙课，帮助学员建立 AIOps 核心认知，明确“为何需要智能运维”、“智能运维与传统运维的差异”，为后续技术模块铺垫。
 
 ### 1.2 学习目标
 
-1. 理解AIOps的诞生背景与技术演进脉络
+1. 理解 AIOps 的诞生背景与技术演进脉络
 2. 精准识别传统运维的核心痛点
 3. 掌握智能运维的核心价值与典型应用场景
 
 ### 1.3 核心知识点
 
-#### 1.3.1 AIOps的诞生背景
+#### 1.3.1 AIOps 的诞生背景
 
-- 数字化转型驱动：企业IT系统复杂度（服务器数量、微服务组件）与数据量呈指数级增长，传统人工运维“力不从心”（例：某电商从单体架构迁移后，系统组件从10个增至200+，运维团队扩3倍仍频发故障）
-- 云原生与微服务挑战：组件关系复杂、调用链路长，人工难以定位根因（例：某支付接口卡顿，排查12小时才发现是某边缘节点网络延迟）
-- Gartner概念奠基：2016年首次提出“AIOps”，定义为“利用AI+大数据提升运维效率与智能化水平”
+- 数字化转型驱动：企业 IT 系统复杂度（服务器数量、微服务组件）与数据量呈指数级增长，传统人工运维“力不从心”（例：某电商从单体架构迁移后，系统组件从10个增至200+，运维团队扩 3
+  倍仍频发故障；“**盖茨之问**”）
+- 云原生与微服务挑战：组件关系复杂、调用链路长，人工难以定位根因（例：某支付接口卡顿，排查 12 小时才发现是某边缘节点网络延迟）：
+- Gartner 概念奠基：2016年首次提出“AIOps”，定义为“利用 AI+ 大数据提升运维效率与智能化水平”（价值之争，0-60 vs 60-85；AI 落地，coding vs 面试）
 
 #### 1.3.2 运维模式的技术演进
 
 - 第一阶段：手工运维（完全依赖命令行，凌晨手动重启服务，效率低、误差高）
-- 第二阶段：自动化运维（通过Shell/Python脚本、Ansible工具实现部分巡检自动化，效率提升30%）
-- 第三阶段：智能化运维（引入机器学习、知识图谱，实现“人找问题”→“问题找人”，例：系统自动识别慢SQL并给出优化建议）
+- 第二阶段：自动化运维（通过 Shell/Python 脚本、Ansible 工具实现部分巡检自动化，效率提升 30%）
+- 第三阶段：智能化运维（引入机器学习、知识图谱，实现“人找问题”→“问题找人”，例：系统自动识别慢 SQL 并给出优化建议）
 
 #### 1.3.3 传统运维vs智能运维
 
-| 维度   | 传统运维               | 智能运维              |
-| ---- | ------------------ | ----------------- |
-| 故障响应 | 告警风暴（10分钟2300+条告警） | 同源告警合并（降噪90%+）    |
-| 决策依据 | 依赖专家经验（新人6个月上手）    | 数据驱动（日志/指标/调用链）   |
-| 巡检效率 | 人工巡检（2小时/天，易遗漏）    | 实时监控+自动异常检测       |
-| 变更风险 | 靠“拍脑袋”评估（变更故障率15%） | 智能风险预测（变更故障率降至2%） |
+| 维度   | 传统运维                  | 智能运维               |
+| ---- | --------------------- | ------------------ |
+| 故障响应 | 告警风暴（10 分钟 2300+ 条告警） | 同源告警合并（降噪 90%+）    |
+| 决策依据 | 依赖专家经验（新人 6 个月上手）     | 数据驱动（日志/指标/调用链）    |
+| 巡检效率 | 人工巡检（2 小时/天，易遗漏）      | 实时监控+自动异常检测        |
+| 变更风险 | 靠“拍脑袋”评估（变更故障率 15%）   | 智能风险预测（变更故障率降至 2%） |
+
+“屠龙术” 的落寞
 
 #### 1.3.4 智能运维核心价值
 
 - 主动防御：提前识别潜在故障，MTTR（平均故障恢复时间）从小时级压缩至分钟级（例：直播平台大促前自动扩容，避免卡顿）
-- 告警降噪：过滤误报，让运维聚焦真实问题（例：某游戏公司告警从1500条/天降至120条/天）
-- 知识沉淀：自动记录故障处置经验，解决“人走经验走”（例：某云厂商新人3个月独立处理80%故障）
+- 告警降噪：过滤误报，让运维聚焦真实问题（例：某游戏公司告警从 1500 条/天降至 120 条/天）
+- 知识沉淀：自动记录故障处置经验，解决“人走经验走”（例：某云厂商新人 3 个月独立处理 80% 故障）
+
+失落的“登月”
 
 #### 1.3.5 典型应用场景
 
-- 故障预测：时序预测CPU/内存指标，提前发现异常拐点
-- 性能优化：调用链追踪定位高延迟SQL、热点微服务
+- 故障预测：时序预测 CPU/内存指标，提前发现异常拐点
+- 性能优化：调用链追踪定位高延迟 SQL、热点微服务
 
 ### 1.4 典型实例
 
-- 痛点实例：某城商行早高峰告警风暴，3名运维花2.5小时定位“理财服务内存泄漏”，导致5%用户无法转账
-- 价值实例：某头部直播平台“双11”前，AIOps预测CPU峰值超95%，提前扩容20台服务器，卡顿率从3.2%降至0.5%
+- 痛点实例：某城商行早高峰告警风暴，3 名运维花 2.5 小时定位“理财服务内存泄漏”，导致 5% 用户无法转账
+- 价值实例：某头部直播平台“双11”前，AIOps 预测 CPU 峰值超 95%，提前扩容 20 台服务器，卡顿率从 3.2% 降至 0.5%
+
+快速扩容 vs 优雅收敛
 
 ### 1.5 互动设计
 
-1. 破冰问题：“今天上班到现在，有多少人处理过超过10条告警？”（引发共鸣）
+1. 破冰问题：“今天上班到现在，有多少人处理过超过 10 条告警？”
 2. 痛点提问：“有没有经历过‘告警太多找不到重点’的情况？当时花了多久解决？”
+
+自动化运维 vs 智能化运维
+
+- 自动化运维：通过脚本/工具实现“人找问题”→“问题找人”（例：某游戏公司，运维通过脚本监控服务器负载，发现CPU超 90% 后自动重启游戏服务器）
+- 智能化运维：引入 AI 模型（如 ChatGPT），实现“人找问题”→“问题找解决方案”（例：某直播平台，AIOps 模型根据用户反馈智能生成优化 SQL 语句）
 
 ## 2. 智能运维数据采集与处理
 
 ### 2.1 课程定位
 
-技术基础课，聚焦AIOps的“数据基石”，讲解运维数据的来源、采集工具、处理流程与存储技术，为后续算法模块提供“数据逻辑”支撑。
+技术基础课，聚焦 AIOps 的“数据基石”，讲解运维数据的来源、采集工具、处理流程与存储技术，为后续算法模块提供“数据逻辑”支撑。
 
 ### 2.2 学习目标
 
@@ -77,41 +89,280 @@
 
 #### 2.3.1 运维数据三大来源
 
-- 日志数据：系统/应用/安全日志（半结构化文本，含时间戳、事件级别、堆栈信息），用于故障排查（例：Java服务异常堆栈日志定位代码bug）
-- 监控指标：CPU使用率、内存占用、网络延迟、接口响应时间（量化指标），用于实时监控（例：Prometheus采集服务器CPU指标）
-- 调用链数据：分布式系统中请求的完整路径（含服务调用关系、耗时），用于定位微服务瓶颈（例：Jaeger追踪“用户下单”请求在支付服务的延迟）
+- 日志数据：系统/应用/安全日志（半结构化文本，含时间戳、事件级别、堆栈信息），用于故障排查（例：Java 服务异常堆栈日志定位代码 bug）
+- 监控指标：CPU 使用率、内存占用、网络延迟、接口响应时间（量化指标），用于实时监控（例：Prometheus 采集服务器 CPU 指标）
+- 调用链数据：分布式系统中请求的完整路径（含服务调用关系、耗时），用于定位微服务瓶颈（例：Jaeger 追踪“用户下单”请求在支付服务的延迟）
 
 #### 2.3.2 数据采集工具与方法
 
-- Agent采集：轻量探针部署在主机/容器，秒级抓取指标（例：Node Exporter采集服务器硬件指标，资源占用<1%）
+- Agent采集：轻量探针部署在主机/容器，秒级抓取指标（例：Node Exporter 采集服务器硬件指标，资源占用 <1%）
 - 日志采集系统：Filebeat（实时监听日志文件，支持断点续传）、Fluent Bit（轻量日志转发，适配边缘节点）
 - 调用链采集：SkyWalking（无侵入式埋点，采集服务调用链路）、Zipkin（Twitter开源，支持采样采集）
 - 采集策略：批量传输（减少网络开销）、断点续传（保障数据完整性）、标签注入（添加“服务名、环境”标签便于检索）
 
 #### 2.3.3 数据处理流程
 
-- 数据清洗：日志解析（提取字段）、脏数据过滤（删除空值/重复值）、IP脱敏（符合合规要求），基于Flink/Spark Streaming实现流式处理
-- 数据转换：维度表关联（日志中的用户ID关联用户等级）、指标聚合（按分钟汇总CPU平均使用率）、格式统一（转为JSON/Prometheus格式）
-- 数据富化：补充地理位置（IP解析为区域）、业务标签（接口URL关联“下单业务”）
+- 数据清洗：日志解析（提取字段）、脏数据过滤（删除空值/重复值）、IP脱敏（符合合规要求），基于 Flink/Spark Streaming 实现流式处理
+- 数据转换：维度表关联（日志中的用户 ID 关联用户等级）、指标聚合（按分钟汇总 CPU 平均使用率）、格式统一（转为 JSON/Prometheus 格式）
+- 数据富化：补充地理位置（IP 解析为区域）、业务标签（接口 URL 关联“下单业务”）
 
 #### 2.3.4 数据存储技术
 
 - 时序数据库：InfluxDB（高写入吞吐，适配监控指标）、VictoriaMetrics（高压缩率，存储成本低）
 - 大数据存储：HDFS+Parquet（列式存储，适配海量日志长期归档）、Elasticsearch（全文检索，适配日志快速查询）
 - 分层存储模型：
-  - 热数据（1小时内）：SSD时序库，秒级查询
-  - 温数据（1天-30天）：对象存储（如S3），小时级回溯
-  - 冷数据（30天以上）：压缩归档，低成本长期存储
+  - 热数据（1 小时内）：SSD 时序库，秒级查询
+  - 温数据（1 天-30 天）：对象存储（如 S3），小时级回溯
+  - 冷数据（30 天以上）：压缩归档，低成本长期存储
 
 ### 2.4 典型实例
 
-- 采集实例：某互联网公司用“Filebeat+Kafka+Elasticsearch”架构，实现每天50TB日志的实时采集与检索，故障排查时间从1小时缩短至10分钟
-- 存储实例：某金融机构用时序库VictoriaMetrics存储监控指标，压缩率达1:20，年存储成本降低70%
+- 采集实例：某互联网公司用“Filebeat+Kafka+Elasticsearch”架构，实现每天 50TB 日志的实时采集与检索，故障排查时间从 1 小时缩短至 10 分钟
+- 存储实例：某金融机构用时序库 VictoriaMetrics 存储监控指标，压缩率达 1:20，年存储成本降低 70%
 
 ### 2.5 互动设计
 
 1. 技术提问：“大家平时用什么工具采集日志？遇到过‘日志丢失’的情况吗？怎么解决的？”
 2. 场景思考：“如果采集的日志里有用户手机号，该怎么处理才能符合合规要求？”
+
+脱敏处理 vs 内存镜像分析（小黑屋，后面坐一个监视官）
+
+### 2.6 实践操作
+
+#### 2.6.1 日志采集与检索
+
+##### 2.6.1.1 组件架构
+
+Filebeat + Elasticsearch + Kibana
+
+```txt
+[Ubuntu 24.04 4Core/8G/60G AIO]
+  |
+  |-- /var/log/app          # 主机日志目录（Filebeat容器挂载读取）
+  |     ↓（容器挂载：-v /var/log/app:/var/log/app）
+  |-- [Filebeat（容器）]     # 采集日志→输出到ES
+  |     ↓（访问localhost:9200）
+  |-- [Elasticsearch（容器）]
+  |     ↓（Bind Mount映射：主机/opt/es-data ↔ 容器/usr/share/elasticsearch/data）
+  |-- /opt/es-data          # 主机可见目录！可直接查看ES的索引、配置文件
+  |     ↓（访问localhost:9200）
+  |-- [Kibana（容器）]       # 可视化检索日志（端口5601）
+```
+
+#### 2.6.1.2 前置准备
+
+```console
+# tail -n 3 /etc/ssh/sshd_config 
+ClientAliveInterval 120
+ClientAliveCountMax 720
+GSSAPIAuthentication no
+```
+
+```bash
+cat /etc/os-release
+
+systemctl restart ssh
+
+apt update -y
+apt install docker.io -y
+```
+
+#### 2.6.1.3 软件部署
+
+Elasticsearch
+
+```bash
+# 创建主机Bind Mount目录+设置正确权限（避免ES启动失败）
+# 主机目录选/opt/es-data（可见且不占用系统盘关键目录）
+sudo mkdir -p /opt/es-data
+# ES容器内用UID=1000的elasticsearch用户运行，需将主机目录权限设为1000:1000
+sudo chown -R 1000:1000 /opt/es-data
+sudo chmod 755 /opt/es-data  # 确保读写权限
+
+# 启动ES容器（用Bind Mount挂载数据目录）
+sudo docker run -d --name elasticsearch --net=host -v /opt/es-data:/usr/share/elasticsearch/data -e "discovery.type=single-node" -e "ES_JAVA_OPTS=-Xms1g -Xmx1g" -e "xpack.security.enabled=false" docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+
+# sudo docker run -d \
+#   --name elasticsearch \
+#   -p 9200:9200 \  # ES HTTP端口（供Filebeat/Kibana访问）
+#   -p 9300:9300 \  # ES集群通信端口（单节点也需暴露，避免启动警告）
+#   # Bind Mount核心配置：主机/opt/es-data ↔ 容器/usr/share/elasticsearch/data
+#   -v /opt/es-data:/usr/share/elasticsearch/data \
+#   -e "discovery.type=single-node" \  # 单节点模式（All in one必备）
+#   -e "ES_JAVA_OPTS=-Xms1g -Xmx1g" \  # 内存限制1G，适配8G主机
+#   -e "xpack.security.enabled=false" \  # 关闭安全验证（测试环境简化）
+#   docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+
+# 验证ES启动状态（2步确认）
+# ① 查看容器是否运行（STATUS为Up即正常）
+sudo docker ps | grep elasticsearch
+# ② 验证ES服务可用（等待30秒，出现"version"字段即成功）
+curl http://localhost:9200
+
+# 【错误排查】若ES启动失败，查看日志定位问题（多为权限错误）
+# sudo docker logs elasticsearch
+# 常见错误："Permission denied" → 重新执行sudo chown -R 1000:1000 /opt/es-data
+```
+
+此时 ES 已将数据写入主机 `/opt/es-data` 目录，可直接在主机端查看：
+
+```bash
+# 查看主机/opt/es-data下的ES数据文件（能看到索引、配置等目录）
+ls -l /opt/es-data
+# 输出示例：会看到nodes、indices、config等目录，证明Bind Mount生效
+# total 4
+# drwxr-xr-x 3 1000 1000 4096 Nov  1 10:00 nodes
+# drwxr-xr-x 2 1000 1000 4096 Nov  1 10:00 indices
+```
+
+Filebeat
+
+```bash
+# 主机创建日志目录（供 Filebeat 采集）
+sudo mkdir -p /var/log/app
+sudo chmod 755 /var/log/app  # 确保容器能读取
+
+# 启动 Filebeat 容器（挂载主机日志目录，输出到 ES）
+# sudo docker run -d --net=host --name filebeat -v /var/log/app:/var/log/app:rw -e "FILEBEAT_INPUTS=[{'type': 'filestream', 'enabled': true, 'paths': ['/var/log/app/*.log']}]" -e "OUTPUT_ELASTICSEARCH_HOSTS=[\"localhost:9200\"]" -e "OUTPUT_ELASTICSEARCH_INDEX=app-logs-%{+yyyy.MM.dd}" docker.elastic.co/beats/filebeat:8.11.0 -e
+
+cat > /root/filebeat.yml << EOF
+# 1. 日志采集配置（用log类型，强制从文件末尾采集，避免历史文件问题）
+filebeat.inputs:
+- type: log  # 改用成熟的log类型，兼容性更好
+  enabled: true
+  paths:
+    - /var/log/app/*.log  # 监控所有.log文件
+  tail_files: true  # 关键：从文件末尾开始采集，强制触发Harvester
+  fields:  # 可选：添加自定义字段，方便ES筛选
+    log_source: app_logs
+
+# 2. ES索引模板配置（解决本次报错的核心）
+setup.template:
+  name: "app-logs-template"  # 模板名称（自定义，如app-logs-template）
+  pattern: "app-logs-*"      # 模板匹配的索引模式（对应自定义索引名app-logs-%{+yyyy.MM.dd}）
+  enabled: true              # 启用模板
+  overwrite: true            # 若模板已存在，覆盖更新
+
+# 3. ES输出配置（指定ES地址和自定义索引）
+output.elasticsearch:
+  hosts: ["localhost:9200"]  # ES地址（宿主机localhost，因容器用host网络）
+  index: "app-logs-%{+yyyy.MM.dd}"  # 自定义索引名（按日期分割）
+  # 若ES开启了安全验证（如账号密码），需添加以下2行（当前先不添加，测试基础连接）
+  # username: "elastic"
+  # password: "your-es-password"
+
+# 4. 日志配置（开启Debug，方便查看采集和连接细节）
+logging.level: debug
+logging.to_files: false  # 日志输出到stdout（docker logs可查看）
+EOF
+
+sudo docker run -d --net=host --name filebeat -v /var/log/app:/var/log/app:rw -v /root/filebeat.yml:/usr/share/filebeat/filebeat.yml docker.elastic.co/beats/filebeat:8.11.0 -e
+
+# sudo docker run -d \
+#   --name filebeat \
+#   # 挂载主机日志目录：/var/log/app → 容器内/var/log/app
+#   -v /var/log/app:/var/log/app:rw \
+#   # 命令行配置Filebeat（避免单独写配置文件，简化测试）
+#   -e "FILEBEAT_INPUTS= [{
+#     'type': 'filestream',
+#     'enabled': true,
+#     'paths': ['/var/log/app/*.log']  # 监控容器内日志路径（对应主机目录）
+#   }]" \
+#   -e "OUTPUT_ELASTICSEARCH_HOSTS=[\"localhost:9200\"]" \  # 输出到本地ES
+#   -e "OUTPUT_ELASTICSEARCH_INDEX=app-logs-%{+yyyy.MM.dd}" \  # 按日期拆分索引
+#   docker.elastic.co/beats/filebeat:8.11.0 -e  # -e：控制台输出日志，方便排查
+
+# 验证 Filebeat 容器：查看容器日志，无报错即正常
+sudo docker logs -f filebeat
+# 正常日志特征：出现"Started filebeat"和"Successfully connected to Elasticsearch"
+```
+
+Kibana
+
+```bash
+# 启动Kibana，关联本地ES（通过localhost:9200访问）
+sudo docker run -d --name kibana --net=host -e "ELASTICSEARCH_HOSTS=http://localhost:9200" -e "XPACK_SECURITY_ENABLED=false" docker.elastic.co/kibana/kibana:8.11.0
+# sudo docker run -d \
+#   --name kibana \
+#   -p 5601:5601 \  # 浏览器访问端口
+#   -e "ELASTICSEARCH_HOSTS=http://<HOST-IP>:9200" \  # 指向本地ES
+#   -e "XPACK_SECURITY_ENABLED=false" \
+#   docker.elastic.co/kibana/kibana:8.11.0
+
+docker logs kibana
+
+# 验证Kibana：浏览器打开 http://[服务器IP]:5601，等待1-2分钟加载
+# 无GUI环境可验证端口：curl -I http://localhost:5601（返回200 OK即正常）
+```
+
+#### 2.6.1.4 效果验证
+
+模拟日志生成
+
+```bash
+# 写脚本生成测试日志（含 INFO/ERROR 级别，每 2 秒 1 条）
+sudo vi /var/log/app/generate_logs.sh
+# -------------- 脚本内容 --------------
+#!/bin/bash
+while true; do
+  # 1/5 概率生成 ERRO R日志，其余为 INFO
+  LOG_LEVEL=$([ $((RANDOM % 5)) -eq 0 ] && echo "ERROR" || echo "INFO")
+  LOG_MSG="$(date +'%Y-%m-%d %H:%M:%S') [${LOG_LEVEL}] App: user_id=$(date +%s%N | cut -c1-10) op=login status=success"
+  echo "${LOG_MSG}" >> /var/log/app/app.log
+  sleep 2
+done
+# ---------------------------------------------------
+
+# 执行脚本（后台运行）
+sudo chmod +x /var/log/app/generate_logs.sh
+sudo nohup /var/log/app/generate_logs.sh &
+
+# 验证日志生成（主机端查看）
+tail -f /var/log/app/app.log  # 能看到实时更新的日志，按 Ctrl+C 退出
+
+# 验证 filebeat 采集
+docker logs filebeat 2>&1 | grep "/var/log/app/app.log"
+docker logs filebeat 2>&1 | grep "PublishEvents"
+
+# 验证 elastic search 接收
+curl http://localhost:9200/_cat/indices?v
+# 能看到 app-logs-* 索引，说明数据已成功写入 ES
+```
+
+Kibana 日志检索验证
+
+```bash
+# 进入 kibana 容器
+sudo docker exec -it kibana bash
+
+# 如果需要查看 Kibana 验证代码（一般不用）
+kibana-verification-code 
+# Your verification code is: XXX XXX
+```
+
+1. 访问 Kibana：浏览器打开 http://[服务器IP]:5601（本地操作则用 http://localhost:5601）；
+2. 创建索引模式：
+
+- 左侧菜单找到 Kibana 分类 → 点击 Analysis / Discovery；
+- 进入后，点击 “Create data view”；
+- 输入索引匹配模式 app-logs-*（需与 Filebeat 配置的 ES 索引名一致），点击 “Next step”；
+- 时间字段选择 @timestamp（Filebeat 会自动为日志添加该时间戳字段）；
+- 点击 “Create data view” 完成创建。
+
+3. 检索日志：
+
+- 左侧菜单 `Discover`，时间范围选 `Last 15 minutes`；
+- 搜索框输入 `message:ERROR`，筛选所有错误日志（约占 20%）；
+- 额外验证：在主机 `/opt/es-data/indices` 目录下，能看到 ES 自动创建的 `app-logs-xxxx.xx.xx` 索引目录，证明数据确实通过 Bind Mount
+  存储在主机。
+
+KQL 语法：
+
+1. 语法逻辑：message 是目标字段名，: 表示 “匹配字段中包含指定内容”，ERROR 是要筛选的关键词（会匹配 message 字符串中所有包含 ERROR 的内容，比如 [ERROR]）。
+2. 效果：会精准筛选出 message 字段里带有 ERROR 的日志（如 2025-09-08 11:08:37 [ERROR] App: ...），排除你当前展示的 [INFO] 日志。
+3. 忽略大小写匹配（如 error/Error） `message:/ERROR/i`用正则语法 `/关键词/i`，i 表示忽略大小写，适合日志中大小写不统一的场景。
+4. 匹配完整短语（如 [ERROR] login） `message:"[ERROR] login"`用英文双引号包裹完整短语，精准匹配 message 中包含该短语的日志（避免部分匹配）。
+5. 排除某类 ERROR 日志 `message:ERROR NOT message:"timeout"`筛选含 ERROR 的日志，但排除内容带 timeout 的条目（负向筛选）。
 
 ## 3. 智能运维算法基础
 
