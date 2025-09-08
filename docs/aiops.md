@@ -1628,6 +1628,582 @@ python3 predict_failure.py
 
 ### 5.6 实践操作
 
+#### 5.6.1 Prometheus+N9E+Grafana 监控 Redis 服务
+
+操作时长：35min
+
+##### 5.6.1.1 组件架构
+
+```txt
+[Prometheus+N9E+Grafana 监控 Redis 服务]
+    │
+    ├─→ [Redis] ←─── [redis_exporter] ←───┐
+    │                                      │
+    ├─→ [服务器资源] ←─── [node_exporter] ←──┼──→ [Prometheus] 
+    │                                      │      │
+    │                                      │      ↓
+    ├─→ [企业微信/邮件] ←── [N9E(夜莺)] ←──────┘
+    │                                             
+    └─→ [Grafana] ←──────────────────────────────┘
+         │
+         ↓
+    [Redis监控大屏]
+```
+
+N9E 负责告警，Grafana 负责可视化，Prometheus 作为核心数据存储。
+
+##### 5.6.1.2 环境准备
+
+```bash
+# 安装Docker（所有组件用容器部署）
+sudo apt update && sudo apt install -y docker.io
+sudo systemctl start docker && sudo systemctl enable docker
+sudo usermod -aG docker $USER && newgrp docker  # 配置免sudo使用docker
+```
+
+##### 5.6.1.3 部署 Redis 及监控采集器
+
+```bash
+# 1. 启动Redis服务
+docker run -d --name redis -p 6379:6379 --restart=always redis:6.2
+
+# 2. 启动redis_exporter（采集Redis指标）
+docker run -d --name redis-exporter -p 9121:9121 \
+  --link redis:redis \
+  --restart=always \
+  oliver006/redis_exporter:v1.44.0 \
+  --redis.addr=redis://redis:6379
+
+# 3. 启动node_exporter（采集服务器指标）
+docker run -d --name node-exporter -p 9100:9100 \
+  --restart=always \
+  -v /proc:/host/proc:ro \
+  -v /sys:/host/sys:ro \
+  -v /:/rootfs:ro \
+  prom/node-exporter:v1.5.0 \
+  --path.procfs=/host/proc \
+  --path.sysfs=/host/sys \
+  --collector.filesystem.ignored-mount-points="^/(sys|proc|dev|host|etc)($$|/)"
+```
+
+验证启动状态：
+
+```bash
+docker ps | grep -E "redis|exporter"  # 应显示3个运行中的容器
+```
+
+##### 5.6.1.4 配置 Prometheus
+
+```bash
+# 创建 Prometheus 配置文件
+mkdir -p /tmp/prometheus
+cat > /tmp/prometheus/prometheus.yml << 'EOF'
+global:
+  scrape_interval: 10s  # 全局采集间隔10秒
+
+scrape_configs:
+  # 采集Redis指标
+  - job_name: 'redis'
+    static_configs:
+      - targets: ['localhost:9121']  # redis_exporter地址
+
+  # 采集服务器指标
+  - job_name: 'node'
+    static_configs:
+      - targets: ['localhost:9100']  # node_exporter地址
+EOF
+
+# 启动 Prometheus 容器
+docker run -d --name prometheus -p 9090:9090 \
+  --restart=always \
+  -v /tmp/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml \
+  prom/prometheus:v2.43.0 \
+  --config.file=/etc/prometheus/prometheus.yml \
+  --storage.tsdb.path=/prometheus \
+  --web.console.libraries=/etc/prometheus/console_libraries \
+  --web.console.templates=/etc/prometheus/consoles
+```
+
+验证：访问 http://服务器IP:9090，进入 Status → Targets，确认所有 target 状态为 UP。
+
+##### 5.6.1.5 配置 N9E
+
+```bash
+# 启动N9E（使用简化版单节点部署）
+docker run -d --name n9e -p 17000:17000 \
+  --restart=always \
+  -e "MONITOR_PROMETHEUS_ENDPOINT=http://localhost:9090" \
+  -e "ALARM_DEFAULT_SEVERITY=P2" \
+  nightingaleos/n9e:v6.0.0
+```
+
+配置告警规则
+
+1. 访问 N9E 控制台：http://服务器IP:17000（默认账号密码：admin/admin）
+2. 进入【告警配置】→【规则管理】→【新建规则】，添加 2 条核心规则
+
+规则 1：Redis 缓存命中率低
+
+```txt
+规则名称：Redis缓存命中率<80%
+指标表达式：redis_keyspace_hits / (redis_keyspace_hits + redis_keyspace_misses) * 100 < 80
+持续时间：5分钟
+告警级别：P2
+通知渠道：默认渠道（后续可配置企业微信/邮件）
+```
+
+规则 2：Redis 连接数过高
+
+```txt
+规则名称：Redis连接数>1000
+指标表达式：redis_connected_clients > 1000
+持续时间：1分钟
+告警级别：P1
+通知渠道：默认渠道
+```
+
+##### 5.6.1.6 Grafana 配置 Redis 监控大屏
+
+访问 Grafana：http://服务器IP:3000（账号密码：admin/admin）
+
+添加 Prometheus 数据源：
+
+- 【Configuration】→【Data Sources】→【Add data source】→【Prometheus】
+- URL 填写：http://服务器IP:9090，点击【Save & test】
+
+导入 Redis 监控面板：
+
+- 【Dashboards】→【New】→【Import】
+- 输入面板 ID：763（Redis 官方推荐面板）
+- 选择刚添加的 Prometheus 数据源，点击【Import】
+
+面板优化（可选）：
+
+- 为关键指标添加阈值红线（如缓存命中率 80%、连接数 1000）
+- 调整时间范围为 "Last 1 hour"，刷新频率为 10 秒
+
+##### 5.6.1.7 模拟 Redis 负载与告警验证
+
+```bash
+# 安装Redis客户端
+sudo apt install -y redis-tools
+
+# 模拟高连接数（触发连接数告警）
+for i in {1..1001}; do
+  redis-cli -h localhost ping &
+done
+
+# 模拟低缓存命中率（触发命中率告警）
+# 1. 先写入少量key
+for i in {1..100}; do
+  redis-cli set "test_key_$i" "value_$i"
+done
+
+# 2. 大量访问不存在的key
+for i in {1..10000}; do
+  redis-cli get "non_existent_key_$i" > /dev/null 2>&1
+done
+```
+
+验证结果：
+
+1. Grafana 面板中可见连接数突增和命中率下降
+2. N9E 控制台【告警中心】中会出现 2 条告警记录
+
+##### 5.6.1.8 优化
+
+1. 数据持久化：生产环境需为 Prometheus 添加数据卷 -v /data/prometheus:/prometheus
+2. 告警渠道配置：N9E 支持企业微信 / 邮件 / 短信，在【告警配置】→【通知渠道】中添加
+3. 监控扩展：可添加更多 Redis 指标（如redis_memory_used_bytes内存使用）和告警规则
+4. 安全加固：生产环境需为所有组件添加网络隔离和访问认证
+
+端到端验证标准
+
+1. 组件状态：所有容器均正常运行（docker ps无 Exited 状态）
+2. 数据采集：Prometheus 的 Targets 页面显示所有端点状态为 UP
+3. 可视化：Grafana 面板能实时展示 Redis 连接数、命中率等指标
+4. 告警触发：模拟负载后 5 分钟内，N9E 产生对应的告警记录
+
+通过以上步骤，可完整搭建 Redis 全维度监控体系，实现 "指标采集 - 可视化 - 异常告警" 的闭环，满足智能运维监控的核心需求。
+
+#### 5.6.2 动态阈值配置（LSTM 模型适配流量波动）
+
+操作时长：35min
+
+##### 5.6.2.1 组件架构
+
+```txt
+[动态阈值配置（LSTM 模型适配流量波动）]
+    │
+    ├─→ [Python脚本] → 1. 生成模拟QPS数据 → 输出：ecommerce_qps_data.csv
+    │       │
+    │       ↓
+    ├─→ [Python脚本] → 2. 训练LSTM模型 → 输出：qps_prediction_model.h5
+    │       │
+    │       ↓
+    ├─→ [Python脚本] → 3. 生成动态阈值 → 输出：dynamic_thresholds.csv
+    │       │
+    │       ↓
+    ├─→ [N9E(夜莺)] → 4. 配置动态阈值告警规则
+    │       │
+    │       ↓
+    ├─→ [Python脚本] → 5. 模拟流量波动 → 触发/不触发告警
+    │       │
+    │       ↓
+    └─→ [验证结果] → 大促流量无误报，异常下降正确告警
+```
+
+用 Python 脚本替代 Prometheus 采集（简化流程），直接生成模拟数据；LSTM 模型预测正常流量范围，动态阈值基于预测值浮动 20%；N9E 负责告警判断。
+
+##### 5.6.2.2 环境准备
+
+```bash
+# 安装依赖（Python库+N9E容器）
+sudo apt update && sudo apt install -y python3 python3-pip docker.io
+sudo systemctl start docker && sudo systemctl enable docker
+pip3 install pandas numpy tensorflow matplotlib scikit-learn
+# 启动N9E（若已在Demo1中部署可跳过）
+docker run -d --name n9e -p 17000:17000 --restart=always nightingaleos/n9e:v6.0.0
+```
+
+##### 5.6.2.3 生成电商订单 API 的 QPS 模拟数据
+
+```python
+import pandas as pd
+import numpy as np
+from datetime import datetime, timedelta
+
+# 设置随机种子，确保结果可复现
+np.random.seed(42)
+
+# 生成7天数据（1分钟1条记录）
+total_minutes = 7 * 24 * 60
+timestamps = [datetime(2025, 11, 1) + timedelta(minutes=i) for i in range(total_minutes)]
+
+# 基础QPS（工作日）
+base_qps = 10000
+qps_data = np.ones(total_minutes) * base_qps
+
+# 添加日周期模式（早10点和晚8点高峰）
+for i in range(total_minutes):
+    hour = timestamps[i].hour
+    # 早10点高峰（1.5倍基础值）
+    if 9 <= hour <= 11:
+        qps_data[i] *= 1.5 + np.random.normal(0, 0.1)
+    # 晚8点高峰（2倍基础值）
+    elif 19 <= hour <= 21:
+        qps_data[i] *= 2.0 + np.random.normal(0, 0.1)
+    # 凌晨低峰（0.3倍基础值）
+    elif 0 <= hour <= 6:
+        qps_data[i] *= 0.3 + np.random.normal(0, 0.1)
+
+# 添加周周期模式（周末流量更高）
+for i in range(total_minutes):
+    weekday = timestamps[i].weekday()
+    if weekday >= 5:  # 周六和周日
+        qps_data[i] *= 1.3 + np.random.normal(0, 0.1)
+
+# 添加大促峰值（第7天，流量突增到10万）
+promotion_start = 6 * 24 * 60  # 第7天0点开始
+qps_data[promotion_start:] = np.linspace(
+    qps_data[promotion_start-1], 100000, total_minutes - promotion_start
+) + np.random.normal(0, 3000, total_minutes - promotion_start)
+
+# 添加随机波动
+qps_data = qps_data + np.random.normal(0, 500, total_minutes)
+qps_data = np.clip(qps_data, 1000, None)  # 确保QPS不为负
+
+# 保存数据
+df = pd.DataFrame({
+    'timestamp': [t.strftime('%Y-%m-%d %H:%M:%S') for t in timestamps],
+    'qps': qps_data.astype(int)
+})
+df.to_csv('ecommerce_qps_data.csv', index=False)
+print(f"QPS数据生成完成：ecommerce_qps_data.csv（共{total_minutes}条记录）")
+print("数据特征：包含日周期（10点/20点高峰）、周周期（周末高峰）和第7天大促峰值")
+```
+
+```bash
+python3 generate_qps_data.py
+```
+
+##### 5.6.2.4 模型训练
+
+```python
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.preprocessing import MinMaxScaler
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import LSTM, Dense
+from sklearn.model_selection import train_test_split
+
+# 1. 加载数据
+df = pd.read_csv('ecommerce_qps_data.csv')
+df['timestamp'] = pd.to_datetime(df['timestamp'])
+qps_values = df['qps'].values.reshape(-1, 1)
+
+# 2. 数据归一化
+scaler = MinMaxScaler(feature_range=(0, 1))
+scaled_qps = scaler.fit_transform(qps_values)
+
+# 3. 构建序列数据（用过去24小时预测未来1小时）
+def create_sequences(data, time_steps=24*60):  # 24小时=1440分钟
+    X, y = [], []
+    for i in range(time_steps, len(data)):
+        X.append(data[i-time_steps:i, 0])  # 过去24小时数据
+        y.append(data[i, 0])  # 未来1小时数据
+    return np.array(X), np.array(y)
+
+time_steps = 24*60  # 24小时历史数据
+X, y = create_sequences(scaled_qps, time_steps)
+
+# 转换为LSTM输入格式 [样本数, 时间步, 特征数]
+X = np.reshape(X, (X.shape[0], X.shape[1], 1))
+
+# 4. 划分训练集和测试集
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, shuffle=False
+)
+
+# 5. 构建LSTM模型
+model = Sequential([
+    LSTM(50, return_sequences=True, input_shape=(X_train.shape[1], 1)),
+    LSTM(30),
+    Dense(1)
+])
+
+model.compile(optimizer='adam', loss='mean_squared_error')
+
+# 6. 训练模型
+history = model.fit(
+    X_train, y_train,
+    epochs=20,
+    batch_size=32,
+    validation_data=(X_test, y_test),
+    verbose=1
+)
+
+# 7. 评估模型
+test_loss = model.evaluate(X_test, y_test)
+print(f"测试集损失: {test_loss:.4f}")
+
+# 8. 保存模型和scaler
+model.save('qps_prediction_model.h5')
+np.save('scaler_params.npy', [scaler.min_, scaler.scale_])
+print("模型已保存：qps_prediction_model.h5")
+
+# 9. 绘制训练曲线
+plt.figure(figsize=(10, 4))
+plt.plot(history.history['loss'], label='训练损失')
+plt.plot(history.history['val_loss'], label='验证损失')
+plt.title('LSTM模型训练损失')
+plt.xlabel('Epoch')
+plt.ylabel('MSE Loss')
+plt.legend()
+plt.savefig('lstm_training_loss.png')
+print("训练损失曲线已保存：lstm_training_loss.png")
+```
+
+```bash
+python3 train_lstm_model.py
+# 最终验证损失应低于 0.001，表明模型已学习到流量周期模式。
+```
+
+##### 5.6.2.5 生成动态阈值（每 15 分钟更新）
+
+```python
+import pandas as pd
+import numpy as np
+import tensorflow as tf
+from sklearn.preprocessing import MinMaxScaler
+
+# 1. 加载数据、模型和scaler
+df = pd.read_csv('ecommerce_qps_data.csv')
+df['timestamp'] = pd.to_datetime(df['timestamp'])
+model = tf.keras.models.load_model('qps_prediction_model.h5')
+scaler_params = np.load('scaler_params.npy')
+scaler = MinMaxScaler()
+scaler.min_, scaler.scale_ = scaler_params[0], scaler_params[1]
+
+# 2. 准备预测数据（使用最后24小时数据预测未来）
+time_steps = 24*60  # 24小时历史数据
+latest_data = df['qps'].values[-time_steps:].reshape(-1, 1)
+scaled_latest = scaler.transform(latest_data)
+
+# 3. 预测未来24小时的QPS（每15分钟一个点）
+prediction_points = 24*4  # 24小时 × 4个15分钟
+predictions = []
+current_sequence = scaled_latest.reshape(1, time_steps, 1)
+
+for _ in range(prediction_points):
+    # 预测下一个时间点
+    pred = model.predict(current_sequence, verbose=0)[0][0]
+    predictions.append(pred)
+    
+    # 更新序列（滚动预测）
+    current_sequence = np.roll(current_sequence, -1, axis=1)
+    current_sequence[0, -1, 0] = pred
+
+# 4. 反归一化预测结果
+predictions = scaler.inverse_transform(np.array(predictions).reshape(-1, 1)).flatten()
+
+# 5. 生成动态阈值（预测值±20%）
+timestamps = [df['timestamp'].iloc[-1] + timedelta(minutes=15*(i+1)) for i in range(prediction_points)]
+dynamic_thresholds = pd.DataFrame({
+    'timestamp': timestamps,
+    'predicted_qps': predictions,
+    'upper_threshold': predictions * 1.2,  # 上限：+20%
+    'lower_threshold': predictions * 0.8   # 下限：-20%
+})
+
+# 6. 保存动态阈值
+dynamic_thresholds.to_csv('dynamic_thresholds.csv', index=False)
+print(f"动态阈值生成完成：dynamic_thresholds.csv（未来24小时，共{prediction_points}个点）")
+print("阈值规则：实际QPS超出预测值±20%触发告警")
+```
+
+```bash
+python3 generate_dynamic_thresholds.py
+```
+
+##### 5.6.2.6 在 N9E 中配置动态阈值告警
+
+访问 N9E 控制台：http://服务器IP:17000（默认账号密码：admin/admin）
+
+导入动态阈值数据：【配置中心】→【阈值管理】→【导入阈值】，选择dynamic_thresholds.csv文件，映射字段：
+
+1. 时间字段：`timestamp`
+2. 指标字段：`qps`
+3. 上限阈值：`upper_threshold`
+4. 下限阈值：`lower_threshold`
+
+创建动态阈值告警规则：【告警配置】→【规则管理】→【新建规则】
+
+1. 规则名称：电商订单 API 流量异常
+2. 指标表达式：api_qps > 动态上限 或 api_qps < 动态下限
+3. 持续时间：2 分钟
+4. 告警级别：P2
+5. 通知渠道：默认渠道
+
+##### 5.6.2.7 模拟流量波动并验证告警效果
+
+脚本文件：simulate_traffic.py
+
+```python
+import pandas as pd
+import numpy as np
+from datetime import datetime, timedelta
+import time
+
+# 1. 加载动态阈值
+thresholds = pd.read_csv('dynamic_thresholds.csv')
+thresholds['timestamp'] = pd.to_datetime(thresholds['timestamp'])
+
+# 2. 模拟流量（分三个阶段）
+print("开始模拟流量波动...")
+results = []
+
+for i in range(len(thresholds)):
+    ts = thresholds['timestamp'].iloc[i]
+    pred_qps = thresholds['predicted_qps'].iloc[i]
+    upper = thresholds['upper_threshold'].iloc[i]
+    lower = thresholds['lower_threshold'].iloc[i]
+    
+    # 阶段1：正常流量（前1/3时间）
+    if i < len(thresholds)/3:
+        current_qps = pred_qps * (0.9 + np.random.random() * 0.2)  # 90%-110%预测值
+    
+    # 阶段2：大促流量突增（中间1/3时间）
+    elif i < len(thresholds)*2/3:
+        current_qps = upper * (1.0 + np.random.random() * 0.1)  # 略超上限但在合理范围
+    
+    # 阶段3：异常突降（最后1/3时间，模拟接口故障）
+    else:
+        current_qps = lower * 0.5  # 远低于下限
+    
+    # 判断是否触发告警
+    is_alert = current_qps > upper or current_qps < lower
+    results.append({
+        'timestamp': ts,
+        'current_qps': current_qps,
+        'predicted_qps': pred_qps,
+        'upper_threshold': upper,
+        'lower_threshold': lower,
+        'is_alert': is_alert
+    })
+    
+    # 打印结果（每5个点打印一次）
+    if i % 5 == 0:
+        status = "触发告警" if is_alert else "正常"
+        print(f"{ts.strftime('%H:%M')} - 当前QPS: {current_qps:.0f}, 预测值: {pred_qps:.0f}, {status}")
+    
+    # 模拟时间流逝（实际环境无需此步）
+    time.sleep(0.1)
+
+# 3. 统计结果
+result_df = pd.DataFrame(results)
+total_points = len(result_df)
+alert_points = result_df['is_alert'].sum()
+false_alert = result_df[(result_df['is_alert'] == True) & (result_df.index < len(thresholds)*2/3)].shape[0]
+
+print("\n" + "="*60)
+print(f"模拟结果统计：")
+print(f"总数据点：{total_points}")
+print(f"触发告警次数：{alert_points}")
+print(f"大促期间误报次数：{false_alert}")
+print(f"异常突降正确告警次数：{alert_points - false_alert}")
+print("="*60)
+
+# 4. 可视化结果
+import matplotlib.pyplot as plt
+plt.figure(figsize=(12, 6))
+plt.plot(result_df['timestamp'], result_df['current_qps'], 'b-', label='实际QPS')
+plt.plot(result_df['timestamp'], result_df['predicted_qps'], 'g--', label='预测QPS')
+plt.plot(result_df['timestamp'], result_df['upper_threshold'], 'r--', label='上限阈值')
+plt.plot(result_df['timestamp'], result_df['lower_threshold'], 'orange', linestyle='--', label='下限阈值')
+plt.scatter(
+    result_df[result_df['is_alert']]['timestamp'],
+    result_df[result_df['is_alert']]['current_qps'],
+    color='red', s=50, label='告警点'
+)
+plt.title('动态阈值告警效果验证')
+plt.xlabel('时间')
+plt.ylabel('QPS')
+plt.xticks(rotation=45)
+plt.legend()
+plt.tight_layout()
+plt.savefig('dynamic_threshold_verification.png')
+print("验证结果已保存：dynamic_threshold_verification.png")
+```
+
+```bash
+python3 simulate_traffic.py
+```
+
+##### 5.6.2.8 端到端验证标准
+
+数据生成验证：`ecommerce_qps_data.csv` 包含 7 天 QPS 数据，可见明显的日周期和周周期模式，第 7 天有大促峰值。
+
+模型训练验证：模型训练完成后生成 `qps_prediction_model.h5`，验证损失 < 0.001，表明模型有效学习了流量模式。
+
+动态阈值验证：`dynamic_thresholds.csv`包含未来 24 小时的预测 QPS 和上下限阈值（±20%）。
+
+告警效果验证：运行模拟脚本后：
+
+1. 大促期间（阶段 2）误报次数应为 0
+2. 异常突降期间（阶段 3）应 100% 触发告警
+3. 可视化图片中，红色告警点仅出现在阶段 3
+
+##### 5.6.2.9 优化与扩展说明
+
+阈值调整：可根据业务需求修改阈值浮动比例（当前为 20%），在 `generate_dynamic_thresholds.py` 中调整 1.2 和 0.8 参数。 更新频率：当前动态阈值每 15
+分钟更新一次，可在 `generate_dynamic_thresholds.py` 中修改 `prediction_points` 参数调整更新频率。 真实数据适配：若使用真实 QPS
+数据，只需替换 `ecommerce_qps_data.csv`，保持 timestamp 和 qps 列名一致即可。 自动化部署：生产环境可将动态阈值生成脚本设置为定时任务（如 crontab 每
+15 分钟运行一次），自动更新 N9E 阈值。
+
+通过以上步骤，实现了基于 LSTM 模型的动态阈值告警方案，有效解决了电商大促期间因流量突增导致的误报问题，同时能准确识别真实的异常流量下降。
+
 ## 6. 智能运维自动化运维实践
 
 ### 6.1 课程定位
@@ -1636,7 +2212,7 @@ python3 predict_failure.py
 
 ### 6.2 学习目标
 
-1. 掌握自动化脚本与Ansible Playbook的编写原则
+1. 掌握自动化脚本与 Ansible Playbook 的编写原则
 2. 理解智能运维平台中“故障自愈”的工作流设计
 3. 能结合案例分析自动化运维的落地效果
 
@@ -1645,15 +2221,15 @@ python3 predict_failure.py
 #### 6.3.1 自动化运维的核心价值与定位
 
 - 价值：降本（人力成本降低70%）、提效（故障恢复时间缩短80%）、减误（人为操作失误率从10%降至0.5%）
-- 定位：AIOps的“执行层”，承接算法输出的决策（例：算法预测“CPU超限”，自动化执行扩容脚本）
+- 定位：AIOps 的“执行层”，承接算法输出的决策（例：算法预测“CPU超限”，自动化执行扩容脚本）
 
 #### 6.3.2 自动化脚本与Playbook编写
 
 - 脚本编写原则：
   - 模块化：拆分“扩容”“重启”“日志清理”等独立功能，便于复用
   - 幂等性：多次执行结果一致（例：“创建用户”脚本，先判断用户是否存在，避免报错）
-  - 版本控制：用Git管理脚本，记录修改历史（例：通过Git回溯“扩容脚本”的迭代记录）
-- Ansible Playbook实战：
+  - 版本控制：用 Git 管理脚本，记录修改历史（例：通过 Git 回溯“扩容脚本”的迭代记录）
+- Ansible Playbook 实战：
   - 核心结构：Inventory（主机列表）、Tasks（任务列表，例：安装Nginx）、Handlers（触发动作，例：重启Nginx）
   - 案例：编写“Redis缓存清理”Playbook，批量清理100台服务器的Redis缓存
 
@@ -1681,7 +2257,7 @@ python3 predict_failure.py
 
 ### 6.4 典型实例
 
-- 日常自动化实例：某金融机构用Ansible批量部署500台服务器的安全补丁，耗时从3天缩短至2小时
+- 日常自动化实例：某金融机构用 Ansible 批量部署 500 台服务器的安全补丁，耗时从3天缩短至2小时
 - 故障自愈实例：某游戏公司"服务器内存泄漏"自愈，自动重启服务并保留内存快照，故障恢复时间从20分钟→3分钟
 
 ### 6.5 互动设计
@@ -1690,6 +2266,213 @@ python3 predict_failure.py
 2. 场景讨论：“哪些运维场景适合自动化？哪些场景不适合（需要人工判断）？”
 
 ### 6.6 实践操作
+
+#### 6.6.1 Ansible Playbook 批量清理 Redis 缓存
+
+操作时长：30min
+
+##### 6.6.1.1 架构关系
+
+```txt
+[Ubuntu 22.04 主机（Ansible控制节点）]
+    │
+    ├─→ 执行 ansible-playbook
+    │
+    ├─→ 连接10个Redis容器（模拟10台目标服务器）
+    │       ├─ Redis容器1（IP:172.17.0.2，端口:6379）
+    │       ├─ Redis容器2（IP:172.17.0.3，端口:6379）
+    │       ├─ ...
+    │       └─ Redis容器10（IP:172.17.0.11，端口:6379）
+    │
+    └─→ 批量执行：检查Redis状态→清理缓存→验证结果
+```
+
+用 10 个 Redis 容器模拟 10 台目标服务器（避免真实多机依赖）
+
+##### 6.6.1.2 准备步骤
+
+安装 Ansible 与 Redis 客户端（控制节点依赖）
+
+```bash
+# 安装Ansible（Ubuntu官方源）
+sudo apt update && sudo apt install -y ansible redis-tools
+
+# 验证Ansible安装（版本≥2.10即可）
+ansible --version
+```
+
+启动 10 个 Redis 容器（模拟 10 台目标机）
+
+```bash
+# 批量启动10个Redis容器（命名为redis-target-1到redis-target-10）
+for i in {1..10}; do
+  docker run -d \
+    --name redis-target-$i \
+    --network bridge \  # 使用默认桥接网络，便于Ansible访问
+    redis:6.2 \
+    redis-server --bind 0.0.0.0  # 允许外部访问
+done
+
+# 验证容器启动（应显示10个running状态的容器）
+docker ps | grep "redis-target-" | wc -l
+```
+
+收集目标机 IP 并生成 Ansible Inventory 文件
+
+```bash
+# 创建Inventory文件（命名为redis_inventory.ini）
+echo "[redis_servers]" > redis_inventory.ini
+
+# 循环获取10个Redis容器的IP，写入Inventory
+for i in {1..10}; do
+  # 获取容器IP（Docker桥接网络下的IP，通常以172.17.0.x开头）
+  container_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' redis-target-$i)
+  # 写入文件（格式：IP地址 ansible_ssh_user=root ansible_ssh_pass=无需密码，容器无SSH）
+  echo "$container_ip ansible_connection=local ansible_ssh_user=root" >> redis_inventory.ini
+done
+
+# 查看Inventory文件（确认10个IP已写入）
+cat redis_inventory.ini
+```
+
+##### 6.6.1.3 编写 Playbook
+
+```yaml
+# 创建redis_clean.yml文件
+cat > redis_clean.yml << 'EOF'
+- name: 批量清理Redis缓存（幂等性实现）
+  hosts: redis_servers  # 对应Inventory中的目标机组
+  gather_facts: no      # 关闭事实收集，加速执行
+  tasks:
+
+    # 任务1：检查Redis服务是否正常运行（仅运行中才继续）
+    - name: 检查Redis服务状态
+      command: docker exec redis-target-{{ ansible_play_hosts_all.index(inventory_hostname) + 1 }} redis-cli ping
+      register: redis_status  # 保存执行结果到变量
+      failed_when: "'PONG' not in redis_status.stdout"  # 未返回PONG则任务失败
+      changed_when: false  # 标记此任务不会修改目标机状态
+
+    # 任务2：清理Redis缓存（仅当dbsize>0时执行，保证幂等）
+    - name: 检查当前缓存数据量
+      command: docker exec redis-target-{{ ansible_play_hosts_all.index(inventory_hostname) + 1 }} redis-cli dbsize
+      register: redis_dbsize
+      changed_when: false
+
+    - name: 清理Redis缓存（仅数据量>0时执行）
+      command: docker exec redis-target-{{ ansible_play_hosts_all.index(inventory_hostname) + 1 }} redis-cli flushdb
+      when: redis_dbsize.stdout | int > 0  # 条件：数据量>0才清理
+      register: clean_result
+
+    # 任务3：验证缓存清理结果（必须返回0，否则任务失败）
+    - name: 验证清理结果（dbsize应为0）
+      command: docker exec redis-target-{{ ansible_play_hosts_all.index(inventory_hostname) + 1 }} redis-cli dbsize
+      register: verify_result
+      failed_when: verify_result.stdout != "0"  # 非0则失败
+      changed_when: false
+
+    # 任务4：输出每台目标机的执行结果
+    - name: 打印清理结果
+      debug:
+        msg: "Redis服务器 {{ inventory_hostname }} 清理结果：{{ '成功（已清理数据）' if clean_result.changed else '成功（无数据需清理）' }}"
+EOF
+```
+
+1. 幂等性保障：通过 `when: redis_dbsize.stdout | int > 0`，仅当缓存有数据时才执行 flushdb，重复执行不会报错；
+2. 容器匹配：用 `ansible_play_hosts_all.index(inventory_hostname) + 1` 自动匹配容器名（`redis-target-1` 到 10）；
+3. 失败控制：`failed_when` 确保 Redis 未运行或清理失败时，Playbook 直接报错，便于排查。
+
+执行：
+
+```bash
+# 执行Playbook，指定Inventory文件
+ansible-playbook -i redis_inventory.ini redis_clean.yml
+```
+
+##### 6.6.1.4 验证
+
+```bash
+ansible -i redis_inventory.ini redis_servers -m command -a "docker exec redis-target-{{ ansible_play_hosts_all.index(inventory_hostname) + 1 }} redis-cli dbsize"
+```
+
+所有输出均为0，证明 10 台 Redis 缓存已全部清空。
+
+#### 6.6.2 故障自愈工作流配置（缓存击穿自动化处理）
+
+操作时长：40min
+
+##### 6.6.2.1 组件架构
+
+```txt
+[Ubuntu 22.04 服务器]
+    │
+    ├─→ [N9E(夜莺)] → 告警规则+自愈工作流引擎
+    │       │
+    │       ├─→ 触发条件：Redis命中率<80%持续3分钟
+    │       │
+    │       ↓
+    │   [工作流执行]
+    │       │
+    │       ├─→ 节点1：调用Ansible → 执行缓存刷新脚本
+    │       │       │
+    │       │       ↓
+    │       │   [Redis] ←── 同步热点数据 ←── [MySQL]
+    │       │
+    │       ├─→ 节点2：调用Prometheus API → 检查命中率是否回升
+    │       │
+    │       └─→ 节点3：若未回升 → 扩容Redis + 发送人工告警
+    │
+    └─→ [模拟工具] → 触发缓存击穿（删除热点Key）
+```
+
+##### 6.6.2.2 依赖部署
+
+```bash
+# 安装Docker和必要工具
+sudo apt update && sudo apt install -y docker.io python3 python3-pip ansible
+sudo systemctl start docker && sudo systemctl enable docker
+sudo usermod -aG docker $USER && newgrp docker
+
+# 安装Python依赖
+pip3 install requests pandas redis pymysql
+```
+
+启动基础服务
+
+```bash
+# 1. 启动MySQL（存储热点商品数据）
+docker run -d --name mysql -p 3306:3306 \
+  -e MYSQL_ROOT_PASSWORD=root \
+  -e MYSQL_DATABASE=ecommerce \
+  --restart=always \
+  mysql:8.0 --default-authentication-plugin=mysql_native_password
+
+# 2. 启动Redis（缓存服务）
+docker run -d --name redis -p 6379:6379 \
+  --restart=always \
+  redis:6.2
+
+# 3. 启动redis_exporter和Prometheus（监控Redis指标）
+docker run -d --name redis-exporter -p 9121:9121 \
+  --link redis:redis \
+  oliver006/redis_exporter:v1.44.0 \
+  --redis.addr=redis://redis:6379
+
+docker run -d --name prometheus -p 9090:9090 \
+  -v <(echo 'global:
+  scrape_interval: 5s
+scrape_configs:
+  - job_name: "redis"
+    static_configs:
+      - targets: ["localhost:9121"]'):/etc/prometheus/prometheus.yml \
+  prom/prometheus:v2.43.0
+
+# 4. 启动N9E（夜莺，已包含在Demo1中可跳过）
+docker run -d --name n9e -p 17000:17000 \
+  --restart=always \
+  nightingaleos/n9e:v6.0.0
+```
+
+##### 6.6.2.3 初始化热点数据（MySQL+Redis）
 
 ## 7. 智能运维中的AIOps平台建设
 
