@@ -93,6 +93,8 @@
 - 监控指标：CPU 使用率、内存占用、网络延迟、接口响应时间（量化指标），用于实时监控（例：Prometheus 采集服务器 CPU 指标）
 - 调用链数据：分布式系统中请求的完整路径（含服务调用关系、耗时），用于定位微服务瓶颈（例：Jaeger 追踪“用户下单”请求在支付服务的延迟）
 
+“通过日志恢复数据”
+
 #### 2.3.2 数据采集工具与方法
 
 - Agent采集：轻量探针部署在主机/容器，秒级抓取指标（例：Node Exporter 采集服务器硬件指标，资源占用 <1%）
@@ -503,6 +505,17 @@ Grafana 创建 CPU / 内存监控面板（用模板，零配置）
 
 ## 3. 智能运维算法基础
 
+机器学习理论：<https://blog.wuwenxiang.net/Machine-Learning>
+
+机器学习官方代码样例：<https://scikit-learn.cn/1.6/auto_examples/neighbors/plot_lof_novelty_detection.html>
+
+数据分析模块：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md#54-%E6%95%B0%E6%8D%AE%E5%88%86%E6%9E%90>
+
+机器学习例子：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/python-exec-public.py#L2607>
+
+AI
+和神经网络基础：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md#7-%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD>
+
 ### 3.1 课程定位
 
 核心技术课，讲解AIOps的"智能引擎"——常用算法原理、适用场景与落地案例，帮助学员理解"智能运维如何实现自动化决策"。
@@ -525,7 +538,7 @@ Grafana 创建 CPU / 内存监控面板（用模板，零配置）
 
 AI 的发展路径
 
-- [机器学习]()
+- 机器学习
 - 神经网络
 - 大模型
 
