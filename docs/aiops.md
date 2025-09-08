@@ -131,6 +131,8 @@
 
 #### 2.6.1 日志采集与检索
 
+约 35min
+
 ##### 2.6.1.1 组件架构
 
 Filebeat + Elasticsearch + Kibana
@@ -364,6 +366,141 @@ KQL 语法：
 4. 匹配完整短语（如 [ERROR] login） `message:"[ERROR] login"`用英文双引号包裹完整短语，精准匹配 message 中包含该短语的日志（避免部分匹配）。
 5. 排除某类 ERROR 日志 `message:ERROR NOT message:"timeout"`筛选含 ERROR 的日志，但排除内容带 timeout 的条目（负向筛选）。
 
+#### 2.6.2 InfluxDB 时序库存储监控指标
+
+操作实践：约 30min
+
+实现服务器CPU/内存指标的时序存储与趋势查询，适配监控数据“高频写入、按时间检索”需求
+
+##### 2.6.2.1 组件架构
+
+```txt
+[Ubuntu 24.04 4Core/8G/60G AIO]
+    │
+    ├─→ [Telegraf 容器] → 采集CPU/内存指标（10秒间隔）
+    │       │
+    │       ↓
+    ├─→ [InfluxDB 容器] → 时序存储指标（数据库：monitor-db）
+    │       │
+    │       ↓
+    └─→ [Grafana 容器] → 可视化指标趋势（面板：CPU使用率/内存使用率）
+```
+
+3 个核心模块，Telegraf 负责 “采集”、InfluxDB 负责 “存储”、Grafana 负责 “显示”，数据单向流转，架构极简。
+
+##### 2.6.2.2 软件部署
+
+先部署 InfluxDB（时序库，优先启动）
+
+```bash
+# 启动InfluxDB容器（设置初始用户、数据库，避免手动配置）
+sudo docker run -d --name influxdb --net=host --restart=always registry.cn-shanghai.aliyuncs.com/99cloud-sh/influxdb:1.8
+# sudo docker run -d \
+#   --name influxdb \
+#   -p 8086:8086 \  # 核心端口（API/写入/查询）
+#   --restart=always \  # 开机自启（可选，稳定用）
+#   influxdb:1.8  # 1.8版本稳定，命令行查询友好（避免2.x的复杂认证）
+
+# 验证InfluxDB启动：查看日志无报错，或访问端口
+sudo docker logs -f influxdb  # 看到“Listening on HTTP”即正常
+curl -I http://localhost:8086  # 有 HTTP 返回即端口通
+```
+
+初始化 InfluxDB
+
+```bash
+# 进入InfluxDB容器的命令行
+sudo docker exec -it influxdb influx
+
+# 手动创建monitor-db数据库
+CREATE DATABASE monitor-db
+
+# 验证数据库是否创建成功
+SHOW DATABASES;
+# 预期输出应包含 "monitor-db"（若看到则创建成功）
+
+# 退出容器命令行
+exit
+```
+
+部署 Telegraf（指标采集器，对接 InfluxDB）
+
+```bash
+# 启动Telegraf容器（命令行配置采集规则，不用写配置文件。/proc:/proc 和 /sys:/sys 挂载是为了采集宿主机数据）
+sudo docker run -d --name telegraf --net=host -v /proc:/proc:rw -v /sys:/sys:ro -e "INFLUXDB_URL=http://localhost:8086" -e "INFLUXDB_USERNAME=admin" -e "INFLUXDB_PASSWORD=admin123" -e "INFLUXDB_DATABASE=monitor-db" -e "TELEGRAF_INPUTS=cpu:mem" -e "TELEGRAF_INTERVAL=10s" --restart=always registry.cn-shanghai.aliyuncs.com/99cloud-sh/telegraf:1.24
+# sudo docker run -d \
+#   --name telegraf \
+#   --net=host \  # 共享宿主机网络，确保主机名、网络配置与宿主机一致
+#   # 挂载宿主机 /proc 和 /sys 目录（ro 只读，避免容器修改宿主机文件）
+#   -v /proc:/proc:rw \
+#   -v /sys:/sys:ro \
+#   # 对接 InfluxDB 的配置（与之前一致，无需改）
+#   -e "INFLUXDB_URL=http://localhost:8086" \
+#   -e "INFLUXDB_USERNAME=admin" \
+#   -e "INFLUXDB_PASSWORD=admin123" \
+#   -e "INFLUXDB_DATABASE=monitor-db" \
+#   # 仅采集 CPU/内存（减少冗余），采集间隔10秒
+#   -e "TELEGRAF_INPUTS=cpu:mem" \
+#   -e "TELEGRAF_INTERVAL=10s" \
+#   --restart=always \
+#   d
+
+# 验证Telegraf：查看日志，是否有“Successfully wrote”
+sudo docker logs -f telegraf  # 看到“wrote x points”即指标正常写入InfluxDB
+```
+
+部署 Grafana（可视化，对接 InfluxDB）
+
+```bash
+# 启动Grafana容器（默认配置，后续网页改）
+sudo docker run -d --name grafana -p 3000:3000 -e "GF_SECURITY_ADMIN_PASSWORD=admin123" --restart=always registry.cn-shanghai.aliyuncs.com/99cloud-sh/grafana:9.2.7
+# sudo docker run -d \
+#   --name grafana \
+#   -p 3000:3000 \  # 浏览器访问端口（简单易记）
+#   -e "GF_SECURITY_ADMIN_PASSWORD=admin123" \  # Grafana管理员密码（测试用）
+#   --restart=always \
+#   grafana/grafana:9.2.7  # 9.x版本稳定，界面友好
+
+# 验证Grafana：浏览器打开 http://[服务器IP]:3000，登录账号admin/密码admin123
+# 无GUI环境可验证端口：curl -I http://localhost:3000（返回200 OK即正常）
+```
+
+##### 2.6.2.3 结果验证
+
+先验证 InfluxDB 是否收到指标（命令行查询）
+
+```bash
+# 进入InfluxDB容器，执行查询命令
+sudo docker exec -it influxdb influx
+
+# 执行InfluxQL查询（查看1分钟内CPU平均使用率）
+use monitor-db # 切换到目标数据库
+
+SELECT * FROM "cpu" WHERE time > now()-1m LIMIT 10;
+
+# 预期结果：返回多列时间+CPU使用率数据（如10%~30%），证明指标已存储
+exit  # 退出容器
+```
+
+Grafana 添加 InfluxDB 数据源（网页操作）
+
+1. 浏览器打开 http://[服务器IP]:3000，登录 admin/admin123；
+2. 左侧菜单 Configuration → Data Sources → Add data source；
+3. 搜索 InfluxDB，选择 InfluxDB 类型；
+4. 配置数据源（关键项）：
+
+- URL：http://localhost:8086（Grafana 与 InfluxDB 同主机，用localhost）；
+- Database：monitor-db（与 InfluxDB 的数据库名一致）；
+- User：admin，Password：admin123（对应 InfluxDB 账号）；
+- 点击 Save & Test，显示 “Data source is working” 即成功。
+
+Grafana 创建 CPU / 内存监控面板（用模板，零配置）
+
+1. 左侧菜单 Dashboards → Browse → Import；
+2. 输入模板 ID：893（Telegraf 官方 CPU / 内存模板，无需自己画），点击 Load；
+3. 选择数据源：下拉选刚才添加的 InfluxDB，点击 Import；
+4. 预期结果：面板自动显示 CPU 使用率趋势图、内存使用率趋势图，数据每 10 秒更新一次，支持鼠标 hover 看具体时间的指标值。
+
 ## 3. 智能运维算法基础
 
 ### 3.1 课程定位
@@ -379,6 +516,20 @@ KQL 语法：
 ### 3.3 核心知识点
 
 #### 3.3.1 AIOps算法体系概览
+
+智能和学习的本质
+
+- 符号主义：基于公理推导定理
+- 连接主义：加权求和，大数定理
+- 幂律主义：优胜劣汰，过去的经验不用于现在
+
+AI 的发展路径
+
+- [机器学习]()
+- 神经网络
+- 大模型
+
+此处的重点概念
 
 - 核心算法分类：异常检测（识别“不正常”数据）、分类算法（给故障贴“标签”）、时序预测（预测指标趋势）
 - 算法选型维度：数据特征（高维/低维、有无标签）、实时性需求（秒级/分钟级）、可解释性（是否需要输出决策逻辑）
@@ -418,6 +569,370 @@ KQL 语法：
 
 1. 技术提问：“如果要检测‘某接口响应时间突然变长’，用孤立森林还是LOF更合适？为什么？”
 2. 场景实操：给出“CPU使用率、内存占用、连接数”三个指标，让学员尝试设计决策树分裂规则，判断是否为“内存泄漏”故障
+
+### 3.6 实践操作
+
+#### 3.6.1 孤立森林检测服务器负载异常
+
+实验时长，预计 35min
+
+#### 3.6.1.1 架构关系
+
+数据生成 - 模型训练 - 异常检测 - 可视化
+
+```txt
+[孤立森林检测服务器负载异常]
+    │
+    ├─→ [Python环境] → 生成模拟CPU数据（替代Prometheus导出）
+    │       │
+    │       ↓
+    ├─→ [孤立森林模型] → 训练模型→检测异常（scikit-learn实现）
+    │       │
+    │       ↓
+    └─→ [可视化输出] → 绘制CPU趋势+异常标记（matplotlib）
+```
+
+##### 3.6.1.2 环境准备
+
+```bash
+# 更新系统并安装Python3
+sudo apt update -y
+sudo apt install -y python3 python3-pip python3-virtualenv python-is-python3 -y
+
+# 安装必要库（数据处理+机器学习+可视化）
+mkdir -p ~/lab-ai
+cd ~/lab-ai
+python3 -m virtualenv .venv
+. .venv/bin/activate
+pip3 install pandas scikit-learn matplotlib
+
+deactivate
+```
+
+##### 3.6.1.3 生成模拟数据
+
+```python
+import pandas as pd
+import numpy as np
+from datetime import datetime, timedelta
+
+# 生成1天的时间戳（1分钟1条，共1440条）
+start_time = datetime(2025, 9, 9, 0, 0, 0)
+timestamps = [start_time + timedelta(minutes=i) for i in range(1440)]
+
+# 生成正常CPU数据（20%-70%波动）
+normal_data = np.random.normal(loc=45, scale=15, size=1440)  # 均值45%，标准差15%
+normal_data = np.clip(normal_data, 20, 70)  # 限制在20%-70%
+
+# 插入异常数据（90%+，模拟负载突增）
+abnormal_times = [14*60, 20*60+30]  # 14:00和20:30两个异常点
+for t in abnormal_times:
+    # 异常持续10分钟
+    for i in range(t, t+10):
+        normal_data[i] = np.random.uniform(90, 99)  # 90%-99%的异常值
+
+# 保存为CSV（供后续模型使用）
+df = pd.DataFrame({
+    'timestamp': [ts.strftime('%Y-%m-%d %H:%M:%S') for ts in timestamps],
+    'cpu_usage': normal_data
+})
+df.to_csv('cpu_data.csv', index=False)
+print("数据生成完成：cpu_data.csv（1440条记录，含2次异常）")
+```
+
+```bash
+python3 generate_cpu_data.py
+# 输出提示“数据生成完成”即成功，生成cpu_data.csv文件
+```
+
+##### 3.6.1.4 孤立森林模型训练和推理
+
+```python
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.ensemble import IsolationForest
+from datetime import datetime
+
+# 1. 加载数据
+df = pd.read_csv('cpu_data.csv')
+df['timestamp'] = pd.to_datetime(df['timestamp'])  # 转换为时间格式
+X = df['cpu_usage'].values.reshape(-1, 1)  # 转为模型输入格式（二维数组）
+
+# 2. 训练孤立森林模型
+model = IsolationForest(
+    n_estimators=100,  # 100棵树，平衡性能和精度
+    contamination=0.01,  # 异常比例（约1%，1440条≈14条异常）
+    random_state=42  # 固定随机种子，结果可复现
+)
+df['anomaly'] = model.fit_predict(X)  # 预测：1=正常，-1=异常
+
+# 3. 转换异常标记（便于后续处理：1=异常，0=正常）
+df['anomaly'] = df['anomaly'].apply(lambda x: 1 if x == -1 else 0)
+
+# 4. 输出异常检测结果
+anomalies = df[df['anomaly'] == 1]
+print(f"检测到异常点数量：{len(anomalies)}")
+print("异常时间点：")
+for idx, row in anomalies.iterrows():
+    print(f"{row['timestamp'].strftime('%H:%M:%S')} - CPU使用率：{row['cpu_usage']:.2f}%")
+
+# 5. 可视化结果（CPU趋势+异常标记）
+plt.figure(figsize=(12, 6))
+# 绘制正常CPU曲线
+plt.plot(df['timestamp'], df['cpu_usage'], label='CPU使用率(%)', color='blue', alpha=0.6)
+# 标记异常点（红色圆点）
+plt.scatter(
+    anomalies['timestamp'], 
+    anomalies['cpu_usage'], 
+    label='异常点', 
+    color='red', 
+    s=50,  # 点大小
+    marker='o'
+)
+plt.title('CPU使用率异常检测（孤立森林）')
+plt.xlabel('时间')
+plt.ylabel('CPU使用率(%)')
+plt.xticks(rotation=45)  # 时间标签旋转45度，避免重叠
+plt.legend()
+plt.tight_layout()  # 自动调整布局
+plt.savefig('cpu_anomaly_detection.png')  # 保存图片
+print("可视化结果已保存：cpu_anomaly_detection.png")
+```
+
+```bash
+python3 isolation_forest_demo.py
+```
+
+##### 3.6.1.5 结果验证
+
+控制台预计输出：
+
+1. 检测到异常点数量约 10-15 条（覆盖 14:00 和 20:30 的异常时段），并打印具体异常时间和 CPU 值。
+2. 生成图片：cpu_anomaly_detection.png
+
+图片解析：
+
+- 蓝色曲线：CPU 使用率趋势（正常时段 20%-70%，异常时段 90%+）；
+- 红色圆点：模型标记的异常点，精准覆盖两次负载突增时段。
+
+优化：
+
+1. 异常比例调整：若误报过多，可将代码中contamination=0.01调小（如 0.005）；若漏报，可调大（如 0.02）；
+2. 真实数据适配：若需用真实数据，只需将cpu_data.csv替换为 Prometheus 导出的 CSV（格式保持timestamp和cpu_usage列即可）。
+
+验证：
+
+1. 准确率：14:00 和 20:30 的异常时段应被 100% 标记；
+2. 误报率：正常时段（非 14:00/20:30）的异常标记应 < 3 条；
+3. 可视化：图片中红色圆点需清晰覆盖所有异常峰值，直观区分正常 / 异常状态。
+
+#### 3.6.2 决策树构建故障分类模型
+
+操作时长：大约 35min
+
+##### 3.6.2.1 架构关系
+
+```txt
+[决策树构建故障分类模型]
+    │
+    ├─→ [数据生成脚本] → 生成模拟故障数据（特征+标签）
+    │       │
+    │       ↓
+    ├─→ [数据预处理] → 清洗数据→划分训练/测试集（pandas）
+    │       │
+    │       ↓
+    ├─→ [决策树模型] → 训练模型→剪枝优化（scikit-learn）
+    │       │
+    │       ↓
+    ├─→ [模型评估] → 计算准确率→输出分类规则
+    │       │
+    │       ↓
+    └─→ [可视化] → 生成决策树结构图（graphviz）
+```
+
+数据 - 训练 - 评估 - 可视化
+
+##### 3.6.2.2 准备环境
+
+```bash
+# 更新系统并安装Python3
+sudo apt update -y
+sudo apt install -y python3 python3-pip python3-virtualenv python-is-python3 -y
+
+# 安装必要库（数据处理+机器学习+可视化）
+mkdir -p ~/lab-ai
+cd ~/lab-ai
+python3 -m virtualenv .venv
+. .venv/bin/activate
+
+# 安装数据科学库（含决策树所需依赖）
+pip3 install pandas scikit-learn matplotlib graphviz pydotplus
+
+deactivate
+```
+
+##### 3.6.2.3 模拟故障数据
+
+```python
+import pandas as pd
+import numpy as np
+
+# 设置随机种子，确保结果可复现
+np.random.seed(42)
+
+# 生成1000条数据
+data_size = 1000
+
+# 特征1：CPU使用率（0-100%）
+cpu_usage = np.random.uniform(0, 100, data_size)
+
+# 特征2：内存占用（0-100%）
+memory_usage = np.random.uniform(0, 100, data_size)
+
+# 特征3：连接数（0-2000）
+connections = np.random.randint(0, 2000, data_size)
+
+# 生成标签（故障类型）：0=正常，1=数据库故障，2=网络故障
+labels = []
+for i in range(data_size):
+    # 规则：CPU>90%且连接数>1000 → 数据库故障
+    if cpu_usage[i] > 90 and connections[i] > 1000:
+        labels.append(1)
+    # 规则：内存<20%且连接数<100 → 网络故障
+    elif memory_usage[i] < 20 and connections[i] < 100:
+        labels.append(2)
+    # 规则：CPU<70%且内存<80% → 正常
+    elif cpu_usage[i] < 70 and memory_usage[i] < 80:
+        labels.append(0)
+    # 随机生成剩余数据（增加一定噪声）
+    else:
+        labels.append(np.random.choice([0, 1, 2], p=[0.7, 0.2, 0.1]))
+
+# 创建DataFrame并保存为CSV
+df = pd.DataFrame({
+    'cpu_usage': cpu_usage,
+    'memory_usage': memory_usage,
+    'connections': connections,
+    'fault_type': labels  # 0=正常, 1=数据库故障, 2=网络故障
+})
+
+# 添加少量缺失值（模拟真实数据）
+for col in ['cpu_usage', 'memory_usage', 'connections']:
+    df.loc[np.random.choice(df.index, size=20), col] = np.nan
+
+df.to_csv('fault_data.csv', index=False)
+print(f"数据生成完成：fault_data.csv（{data_size}条记录，含缺失值）")
+print("标签分布：")
+print(df['fault_type'].value_counts())
+```
+
+```bash
+python3 generate_fault_data.py
+# 输出提示“数据生成完成”即成功，生成fault_data.csv文件
+```
+
+##### 3.6.2.4 决策树故障分类模型
+
+```python
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier, export_text, plot_tree
+from sklearn.metrics import accuracy_score, classification_report
+from sklearn.impute import SimpleImputer
+
+# 1. 加载并预处理数据
+df = pd.read_csv('fault_data.csv')
+
+# 处理缺失值（用中位数填充）
+imputer = SimpleImputer(strategy='median')
+X = imputer.fit_transform(df[['cpu_usage', 'memory_usage', 'connections']])  # 特征
+y = df['fault_type']  # 标签
+
+# 划分训练集（70%）和测试集（30%）
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.3, random_state=42, stratify=y
+)
+
+# 2. 训练决策树模型（带剪枝防止过拟合）
+model = DecisionTreeClassifier(
+    criterion='entropy',  # 基于信息增益（熵）分裂
+    max_depth=5,  # 限制最大深度，防止过拟合
+    min_samples_split=10,  # 最小分裂样本数
+    min_samples_leaf=5,  # 叶节点最小样本数
+    random_state=42
+)
+model.fit(X_train, y_train)
+
+# 3. 模型评估
+y_pred = model.predict(X_test)
+accuracy = accuracy_score(y_test, y_pred)
+print(f"测试集准确率：{accuracy:.2f}（目标>85%）")
+
+# 详细分类报告
+print("\n分类报告：")
+print(classification_report(
+    y_test, y_pred,
+    target_names=['正常', '数据库故障', '网络故障']
+))
+
+# 4. 输出决策树规则（便于运维人员理解）
+print("\n决策树核心规则：")
+tree_rules = export_text(
+    model,
+    feature_names=['cpu_usage(%)', 'memory_usage(%)', 'connections'],
+    max_depth=3  # 只显示前3层核心规则
+)
+print(tree_rules)
+
+# 5. 可视化决策树（保存为图片）
+plt.figure(figsize=(15, 10))
+plot_tree(
+    model,
+    feature_names=['cpu_usage', 'memory_usage', 'connections'],
+    class_names=['正常', '数据库故障', '网络故障'],
+    filled=True,  # 用颜色填充节点
+    rounded=True,  # 圆角边框
+    fontsize=10
+)
+plt.tight_layout()
+plt.savefig('fault_classification_tree.png', dpi=300)
+print("\n决策树可视化已保存：fault_classification_tree.png")
+```
+
+运行模型
+
+```bash
+python3 decision_tree_demo.py
+```
+
+##### 2.6.2.5 结果验证
+
+控制台输出：
+
+1. 测试集准确率 > 88%（满足目标 > 85%）；
+2. 分类报告显示各类故障的精确率、召回率；
+3. 决策树规则（如 "`cpu_usage (%) > 89.5` → 数据库故障”）。
+
+生成图片：`fault_classification_tree.png`，内容为：
+
+1. 可视化决策树结构，节点包含分裂条件、样本数、分类结果；
+2. 颜色越深表示该节点纯度越高（分类越明确）；
+3. 可直观看到 “CPU>90% 且连接数 > 1000→数据库故障” 等核心规则。
+
+优化
+
+1. 模型调优：若准确率不足，可调整 `max_depth`（增大至 6-7）或减小 `min_samples_split`；
+2. 规则解释：决策树的最大优势是可解释性，输出的规则可直接作为运维手册参考；
+3. 真实数据适配：替换 `fault_data.csv` 为真实数据（保持相同列名）即可直接运行。
+
+结果验证标准
+
+1. 准确率：测试集准确率≥88%，三类标签的 F1 分数均≥0.8；
+2. 规则合理性：输出的决策树规则需符合运维常识（如高 CPU + 高连接数对应数据库故障）；
+3. 可视化清晰度：决策树图片需清晰展示前 3 层分裂逻辑，非专业人员也能理解分类依据。
 
 ## 4. 智能故障诊断与预测
 
@@ -468,6 +983,8 @@ KQL 语法：
 
 1. 场景提问：“如果要预测‘电商大促期间的订单服务故障’，需要采集哪些数据？为什么？”
 2. 难点讨论：“大家在故障诊断时，遇到过‘找到多个可能根因，无法确定哪个是真的’的情况吗？怎么解决的？”
+
+### 4.6 实践操作
 
 ## 5. 智能运维监控体系搭建
 
@@ -530,6 +1047,8 @@ KQL 语法：
 1. 实操提问：“如果要监控‘Redis缓存服务’，你会设计哪些生死指标、告警指标？”
 2. 痛点讨论：“大家用静态阈值时，遇到过哪些误报场景？怎么临时处理的？”
 
+### 5.6 实践操作
+
 ## 6. 智能运维自动化运维实践
 
 ### 6.1 课程定位
@@ -590,6 +1109,8 @@ KQL 语法：
 
 1. 实操提问：“如果要编写‘批量重启Tomcat服务’的脚本，需要注意哪些点？”
 2. 场景讨论：“哪些运维场景适合自动化？哪些场景不适合（需要人工判断）？”
+
+### 6.6 实践操作
 
 ## 7. 智能运维中的AIOps平台建设
 
@@ -665,6 +1186,8 @@ KQL 语法：
 1. 技术提问：“如果企业是中小规模（100台服务器），AIOps平台建设优先落地哪一层？为什么？”
 2. 落地讨论：“大家在搭建平台时，遇到过‘数据格式不统一’的问题吗？怎么解决的？”
 
+### 7.6 实践操作
+
 ## 8. 智能运维安全与合规
 
 ### 8.1 课程定位
@@ -739,6 +1262,8 @@ KQL 语法：
 
 1. 风险提问：“大家在运维工作中，遇到过‘数据泄露’的风险吗？当时怎么处理的？”
 2. 合规讨论：“中小微企业资源有限，怎么低成本满足等保2.0的核心要求？”
+
+### 8.6 实践操作
 
 ## 第三天：行业应用与未来实战——拓展AIOps场景与能力
 
@@ -817,6 +1342,8 @@ KQL 语法：
 1. 场景提问：“大家在管理多云环境时，遇到过‘监控数据不统一’的问题吗？怎么解决的？”
 2. 技术讨论：“K8s的HPA默认基于CPU/内存，怎么让它支持‘业务指标（如QPS）’调度？”
 
+### 9.6 实践操作
+
 ## 10. 智能运维案例深度解析（行业标杆）
 
 ### 10.1 课程定位
@@ -891,6 +1418,8 @@ KQL 语法：
 1. 行业提问：“大家所在行业的AIOps核心痛点是什么？和案例中的行业有什么差异？”
 2. 经验讨论：“从案例中，大家觉得AIOps落地最关键的3个成功因素是什么？”
 
+### 10.6 实践操作
+
 ## 11. 智能运维未来发展趋势
 
 ### 11.1 课程定位
@@ -958,6 +1487,8 @@ KQL 语法：
 
 1. 前沿提问：“大家觉得AIGC会不会取代运维工程师？为什么？”
 2. 职业讨论：“为了适应智能运维趋势，大家计划未来1年提升哪些技能？”
+
+### 11.6 实践操作
 
 ## 12. 智能运维实战演练与总结
 
@@ -1044,3 +1575,5 @@ KQL 语法：
 
 1. 演练互动：每组派1人分享“故障定位思路”，讲师点评优化点
 2. 总结提问：“通过3天培训，大家觉得自己最大的收获是什么？还有哪些疑问？”
+
+### 12.6 实践操作
