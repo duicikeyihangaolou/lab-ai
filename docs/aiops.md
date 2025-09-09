@@ -1594,45 +1594,58 @@ python3 predict_failure.py
 
 #### 5.3.1 监控指标体系设计
 
-- 六层指标框架（从底层到上层）：
-  1. 基础设施层：机房温湿度、电源状态（例：IDC机房温度>25℃告警）
-  2. 硬件设备层：服务器CPU/内存/磁盘IO、网络设备带宽（例：服务器磁盘使用率>85%告警）
-  3. 操作系统层：进程数、句柄数、系统负载（例：Linux系统负载>8告警）
-  4. 组件服务层：中间件（Redis缓存命中率、MySQL连接数）、消息队列（Kafka消费延迟）
-  5. 应用性能层：接口响应时间、错误率、调用量（例：API响应时间>500ms告警）
-  6. 业务运营层：订单转化率、支付成功率、用户活跃度（例：支付成功率<99.9%告警）
-- 三级指标策略：
-  - 生死指标（1-2个）：服务存活状态（例：应用进程是否运行），直接关联服务可用性
-  - 告警指标（5-8个）：基于SRE四大黄金指标（延迟、流量、错误、饱和度），触发告警（例：接口错误率>0.1%）
-  - 分析指标（N个）：用于深度排查（例：各地区用户的接口延迟）
+六层指标框架（从底层到上层）：
+
+1. 基础设施层：机房温湿度、电源状态（例：IDC机房温度>25℃告警）
+2. 硬件设备层：服务器CPU/内存/磁盘IO、网络设备带宽（例：服务器磁盘使用率>85%告警）
+3. 操作系统层：进程数、句柄数、系统负载（例：Linux系统负载>8告警）
+4. 组件服务层：中间件（Redis缓存命中率、MySQL连接数）、消息队列（Kafka消费延迟）
+5. 应用性能层：接口响应时间、错误率、调用量（例：API响应时间>500ms告警）
+6. 业务运营层：订单转化率、支付成功率、用户活跃度（例：支付成功率<99.9%告警）
+
+三级指标策略：
+
+1. 生死指标（1-2个）：服务存活状态（例：应用进程是否运行），直接关联服务可用性
+2. 告警指标（5-8个）：基于SRE四大黄金指标（延迟、流量、错误、饱和度），触发告警（例：接口错误率>0.1%）
+3. 分析指标（N个）：用于深度排查（例：各地区用户的接口延迟）
 
 #### 5.3.2 智能监控工具选型与落地
 
-- Prometheus：
-  - 核心能力：拉取式采集、PromQL灵活查询、时序数据存储（例：用PromQL查询“过去5分钟CPU平均使用率”）
-  - 适用场景：云原生环境、大规模集群监控
-- 夜莺N9E：
-  - 核心特性：分布式告警（支持多租户）、内置仪表盘（服务器/中间件模板）、与Prometheus无缝集成
-  - 优势：解决Prometheus“多租户管理难、告警能力弱”的问题
-- Grafana：
-  - 核心能力：可视化图表（折线图、柱状图、仪表盘）、多数据源接入（支持Prometheus/Elasticsearch）
-  - 落地场景：构建监控大屏（例：电商大促实时监控大屏，展示订单量、接口延迟）
-- 工具组合策略：Prometheus（采集存储）+ N9E（告警管理）+ Grafana（可视化），形成“采集-存储-告警-展示”闭环
+Prometheus：参考：<https://gitee.com/dev-99cloud/lab-openstack/blob/master/doc/class-03-OpenStack-Maintenance.md#41-prometheus-%E7%AE%80%E4%BB%8B>
+
+1. 核心能力：拉取式采集、PromQL灵活查询、时序数据存储（例：用PromQL查询“过去5分钟CPU平均使用率”）
+2. 适用场景：云原生环境、大规模集群监控
+
+夜莺N9E：
+
+1. 核心特性：分布式告警（支持多租户）、内置仪表盘（服务器/中间件模板）、与 Prometheus 无缝集成
+2. 优势：解决 Prometheus “多租户管理难、告警能力弱”的问题
+
+Grafana：
+
+1. 核心能力：可视化图表（折线图、柱状图、仪表盘）、多数据源接入（支持Prometheus/Elasticsearch）
+2. 落地场景：构建监控大屏（例：电商大促实时监控大屏，展示订单量、接口延迟）
+
+工具组合策略：Prometheus（采集存储）+ N9E（告警管理）+ Grafana（可视化），形成“采集-存储-告警-展示”闭环
 
 #### 5.3.3 动态阈值与异常自动发现
 
-- 静态阈值痛点：业务波动时误报/漏报（例：电商大促流量突增，静态阈值触发“流量超限”误报）
-- 动态阈值算法：基于LSTM/ARIMA模型，学习历史数据的周期性（日/周）与趋势性，生成随时间变化的阈值（例：大促期间自动提高“流量阈值”）
-- 异常自动发现流程：
-  1. 实时采集指标数据
-  2. 模型计算动态阈值上下界
-  3. 检测指标是否超出阈值，触发告警
-  4. 结合日志/调用链定位异常原因
+静态阈值痛点：业务波动时误报/漏报（例：电商大促流量突增，静态阈值触发“流量超限”误报）
+
+动态阈值算法：基于LSTM/ARIMA模型，学习历史数据的周期性（日/周）与趋势性，生成随时间变化的阈值（例：大促期间自动提高“流量阈值”）
+
+异常自动发现流程：
+
+1. 实时采集指标数据
+2. 模型计算动态阈值上下界
+3. 检测指标是否超出阈值，触发告警
+4. 结合日志/调用链定位异常原因
 
 ### 5.4 典型实例
 
-- 工具落地实例：某互联网公司用“Prometheus+N9E+Grafana”监控1000+服务器，告警误报率从20%降至1.5%
-- 动态阈值实例：某电商平台大促期间，动态阈值自动适配流量从1万QPS→10万QPS，无一次误报，提前发现"库存接口延迟突增"
+工具落地实例：某互联网公司用“Prometheus+N9E+Grafana”监控1000+服务器，告警误报率从20%降至1.5%
+
+动态阈值实例：某电商平台大促期间，动态阈值自动适配流量从1万QPS→10万QPS，无一次误报，提前发现"库存接口延迟突增"
 
 ### 5.5 互动设计
 
@@ -2217,6 +2230,230 @@ python3 simulate_traffic.py
 
 通过以上步骤，实现了基于 LSTM 模型的动态阈值告警方案，有效解决了电商大促期间因流量突增导致的误报问题，同时能准确识别真实的异常流量下降。
 
+#### 5.6.3 相对通用的 AIOps 监控平台
+
+Node Exporter + Prometheus + Grafana + N9E
+
+##### 5.6.3.1 组件架构
+
+```
+[Ubuntu 24.04 服务器]
+    │
+    ├─→ [Node Exporter] → 收集主机CPU/内存/磁盘等指标
+    │       │
+    │       ↓
+    ├─→ [Prometheus] → 存储指标数据，提供PromQL查询
+    │       │
+    │       ↓
+    ├─→ [Grafana] → 可视化监控指标，创建仪表盘
+    │
+    └─→ [N9E(夜莺)] → 从Prometheus获取数据，配置并转发告警
+```
+
+##### 5.6.3.2 环境准备
+
+```bash
+# 更新系统并安装Docker
+sudo apt update && sudo apt upgrade -y
+sudo apt install -y docker.io
+sudo systemctl start docker && sudo systemctl enable docker
+# sudo usermod -aG docker $USER && newgrp docker  # 配置免sudo使用docker
+```
+
+##### 5.6.3.3 部署Node Exporter（主机信息收集）
+
+```bash
+# 使用host网络模式运行Node Exporter容器，确保能收集主机信息
+docker run -d --name node-exporter --net=host \
+  --restart=always \
+  -v /proc:/host/proc:ro \
+  -v /sys:/host/sys:ro \
+  -v /:/rootfs:ro \
+  prom/node-exporter:v1.7.0 \
+  --path.procfs=/host/proc \
+  --path.sysfs=/host/sys \
+  --collector.filesystem.ignored-mount-points="^/(sys|proc|dev|host|etc)($$|/)"
+```
+
+**验证**：访问 http://localhost:9100/metrics 应能看到主机指标数据
+
+##### 5.6.3.4 部署 Prometheus
+
+创建配置文件
+
+```bash
+mkdir -p /tmp/prometheus
+cat > /tmp/prometheus/prometheus.yml << 'EOF'
+global:
+  scrape_interval: 15s  # 全局抓取间隔
+
+scrape_configs:
+  - job_name: 'node'  # 抓取node exporter的任务
+    static_configs:
+      - targets: ['localhost:9100']  # node exporter地址
+
+  - job_name: 'prometheus'  # 抓取自身指标的任务
+    static_configs:
+      - targets: ['localhost:9090']
+EOF
+```
+
+启动 Prometheus 容器
+
+```bash
+docker run -d --name prometheus --net=host \
+  --restart=always \
+  -v /tmp/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml \
+  -v prometheus-data:/prometheus \
+  prom/prometheus:v2.45.0 \
+  --config.file=/etc/prometheus/prometheus.yml \
+  --storage.tsdb.path=/prometheus \
+  --web.console.libraries=/etc/prometheus/console_libraries \
+  --web.console.templates=/etc/prometheus/consoles \
+  --web.enable-lifecycle
+```
+
+验证 Prometheus 及四种指标类型
+
+1. 访问 http://localhost:9090 进入Prometheus UI
+2. 在查询框中分别测试以下PromQL，验证四种指标类型：
+
+   - **Counter（计数器）**：`node_cpu_seconds_total`（CPU累计使用时间）
+   - **Gauge（ gauge）**：`node_memory_MemFree_bytes`（空闲内存）
+   - **Summary（摘要）**：`node_cpu_seconds_total{mode="idle"}`（可用于计算CPU空闲比例）
+   - **Histogram（直方图）**：`node_network_transmit_bytes_total`（网络传输字节数）
+
+3. 查看Targets状态：http://localhost:9090/targets 确保所有目标都是UP状态
+
+##### 5.6.3.5 部署Grafana（可视化展示）
+
+启动 Grafana 容器
+
+```bash
+docker run -d --name grafana --net=host \
+  --restart=always \
+  -v grafana-data:/var/lib/grafana \
+  -e GF_SECURITY_ADMIN_PASSWORD=admin \
+  grafana/grafana:10.2.0
+```
+
+配置 Grafana 连接 Prometheus
+
+1. 访问 http://localhost:3000，使用账号密码admin/admin登录
+2. 首次登录会要求修改密码，可暂时选择"Skip"跳过
+3. 点击左侧菜单"Configuration" → "Data Sources" → "Add data source"
+4. 选择"Prometheus"
+5. 在URL字段输入：`http://localhost:9090`
+6. 点击"Save & test"，显示"Data source is working"即配置成功
+
+创建主机监控仪表盘
+
+1. 点击左侧菜单"+" → "Import"
+2. 在"Import via grafana.com"输入`1860`（Node Exporter官方仪表盘）
+3. 点击"Load"
+4. 在"Prometheus"下拉框选择之前配置的数据源
+5. 点击"Import"完成导入
+6. 现在可以看到完整的主机监控仪表盘，包含CPU、内存、磁盘、网络等指标
+
+##### 5.6.3.6 部署N9E（夜莺，告警管理）
+
+启动 N9E 容器
+
+```bash
+docker run -d --name n9e --net=host \
+  --restart=always \
+  -v n9e-data:/opt/n9e/data \
+  nightingaleos/n9e:v6.1.0
+```
+
+配置 N9E 连接 Prometheus
+
+1. 访问 http://localhost:17000，使用账号密码admin/admin登录
+2. 点击左侧菜单"系统设置" → "数据源" → "添加数据源"
+3. 选择"Prometheus"类型
+4. 填写名称"prometheus"，URL"http://localhost:9090"
+5. 点击"测试连接"，显示"连接成功"后点击"保存"
+
+创建告警规则
+
+1. 点击左侧菜单"告警配置" → "规则管理" → "新建规则"
+2. 填写规则信息：
+   - 规则名称：`主机内存使用率过高`
+   - 指标表达式：`100 - (node_memory_MemFree_bytes + node_memory_Buffers_bytes + node_memory_Cached_bytes) / node_memory_MemTotal_bytes * 100 > 80`
+   - 持续时间：`2m`
+   - 严重级别：`P2`
+3. 点击"保存"
+
+配置告警渠道（邮件示例）
+
+1. 点击左侧菜单"告警配置" → "通知渠道" → "新建渠道"
+2. 填写渠道信息：
+   - 渠道名称：`邮件通知`
+   - 渠道类型：`Email`
+   - SMTP服务器：根据实际邮件服务填写（如`smtp.163.com:25`）
+   - 发送者邮箱：填写实际邮箱
+   - 用户名/密码：邮箱账号和授权码
+   - 接收者：填写接收告警的邮箱
+3. 点击"测试"，收到测试邮件后点击"保存"
+
+关联告警规则与渠道
+
+1. 回到"规则管理"，编辑刚创建的内存使用率规则
+2. 在"通知渠道"下拉框选择刚创建的"邮件通知"
+3. 点击"保存"
+
+##### 5.6.3.7 完整验证流程
+
+1. **数据采集验证**：
+   - 访问 http://localhost:9100/metrics 确认Node Exporter正常工作
+   - 在Prometheus UI中执行`up`查询，确认返回1（表示正常）
+
+2. **指标查询验证**：
+   - 在Prometheus中执行`node_cpu_seconds_total{mode="idle"}`，查看CPU空闲时间
+   - 执行`node_memory_MemUsed_percent = 100 - (node_memory_MemFree_bytes + node_memory_Buffers_bytes + node_memory_Cached_bytes) / node_memory_MemTotal_bytes * 100`，查看内存使用率
+
+3. **可视化验证**：
+   - 在Grafana的Node Exporter仪表盘上，确认能看到CPU、内存、磁盘、网络等指标的实时图表
+
+4. **告警验证**（可选）：
+   - 执行以下命令临时消耗内存，触发告警：
+     ```bash
+     stress --vm 1 --vm-bytes 6G --timeout 300s  # 消耗6GB内存，持续5分钟
+     ```
+   - 在N9E的"告警中心"查看是否生成告警
+   - 检查邮箱是否收到告警通知
+
+##### 5.6.3.8 其它
+
+资源占用情况
+
+```bash
+# 查看各容器资源占用
+docker stats --no-stream node-exporter prometheus grafana n9e
+```
+
+**预期资源占用**：
+
+- 总内存：约2.5GB（Prometheus约1GB，Grafana约500MB，其他约1GB）
+- CPU使用率：空闲时<10%，监控高峰期<30%
+- 磁盘空间：初始约1GB，按Prometheus数据保留策略增长（默认15天）
+
+清理与停止
+
+```bash
+# 停止所有容器
+docker stop node-exporter prometheus grafana n9e
+
+# 启动所有容器
+docker start node-exporter prometheus grafana n9e
+
+# 彻底清理（包括数据）
+docker rm -f node-exporter prometheus grafana n9e
+docker volume rm prometheus-data grafana-data n9e-data
+```
+
+通过以上步骤，你已成功搭建了一个完整的AIOps监控平台，实现了从主机信息收集、指标存储查询、可视化展示到告警通知的全流程。该平台可以实时监控服务器状态，并在出现异常时及时发送告警。
+
 ## 6. 智能运维自动化运维实践
 
 ### 6.1 课程定位
@@ -2230,6 +2467,10 @@ python3 simulate_traffic.py
 3. 能结合案例分析自动化运维的落地效果
 
 ### 6.3 核心知识点
+
+参考：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md>
+
+参考：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/automation.md#23-ansible-%E5%9F%BA%E7%A1%80>
 
 #### 6.3.1 自动化运维的核心价值与定位
 
