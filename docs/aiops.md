@@ -2487,21 +2487,21 @@ docker run -d --name n9e -p 17000:17000 \
 
 ##### 6.6.2.3 初始化热点数据（MySQL+Redis）
 
-## 7. 智能运维中的AIOps平台建设
+## 7. 智能运维中的 AIOps 平台建设
 
 ### 7.1 课程定位
 
-体系化落地课，讲解AIOps平台的"从0到1"建设逻辑，包括架构设计、技术选型、实施步骤与系统集成，帮助学员理解"如何搭建企业级AIOps平台"。
+体系化落地课，讲解 AIOps 平台的"从 0 到 1"建设逻辑，包括架构设计、技术选型、实施步骤与系统集成，帮助学员理解"如何搭建企业级 AIOps 平台"。
 
 ### 7.2 学习目标
 
-1. 掌握AIOps平台的三层架构（数据层、分析层、应用层）及各层核心能力
+1. 掌握 AIOps 平台的三层架构（数据层、分析层、应用层）及各层核心能力
 2. 明确平台建设的五步法实施路径
-3. 理解AIOps平台与现有运维系统的集成方案
+3. 理解 AIOps 平台与现有运维系统的集成方案
 
 ### 7.3 核心知识点
 
-#### 7.3.1 AIOps平台架构设计
+#### 7.3.1 AIOps 平台架构设计
 
 - 三层架构模型（核心）：
   1. 数据层（“地基”）：
@@ -2511,30 +2511,44 @@ docker run -d --name n9e -p 17000:17000 \
      - 能力：特征工程（指标聚合、日志模板化）、知识图谱（存储服务依赖、故障模式）、AI算法（异常检测、故障预测、根因分析）
      - 技术选型：Python（特征工程）、Neo4j（知识图谱）、TensorFlow（模型训练）
   3. 应用层（“手脚”）：
-     - 能力：可观测性Portal（监控大屏、日志查询）、智能告警中心（降噪、分级）、自动化执行（故障自愈、日常运维）
-     - 产品形态：Web控制台、移动端APP（告警推送）
+     - 能力：可观测性 Portal（监控大屏、日志查询）、智能告警中心（降噪、分级）、自动化执行（故障自愈、日常运维）
+     - 产品形态：Web 控制台、移动端 APP（告警推送）
 - 架构优势：松耦合（各层可独立迭代）、可扩展（支持新增数据源/算法）、高可靠（多活部署）
 
 #### 7.3.2 平台建设五步法实施路径
 
-- 第一步：需求分析与场景聚焦
-  - 核心：从业务痛点出发，优先选择高频、高影响场景（例：“故障预测”“告警降噪”）
-  - 输出：场景清单、SLA目标（例：故障预测准确率>90%）
-- 第二步：技术选型与方案设计
-  - 选型矩阵： | 层面 | 选型原则 | 推荐技术 |
-    |--------|-----------------------------------|-----------------------------------| | 采集层 |
-    实时性≤10s、低侵入 | Kafka+Filebeat+Agent | | 存储层 | 高吞吐、低成本 | 时序库+HDFS+Elasticsearch | | 计算层 |
-    实时计算、批处理兼顾 | Flink+Spark | | 模型层 | 可解释性、易部署 | 孤立森林、决策树、LSTM |
-  - 方案输出：技术架构图、部署拓扑图
-- 第三步：试点落地与效果验证
-  - 范围：选择1-2个业务线试点（例：电商订单业务线）
-  - 验证：对比试点前后的效率指标（例：MTTR从1小时→15分钟）
-- 第四步：全量推广与运营
-  - 推广：逐步覆盖所有业务线，配套用户培训
-  - 运营：建立数据质量监控、模型效果评估机制（例：每周评估异常检测准确率）
-- 第五步：持续迭代与优化
-  - 迭代：每季度新增1-2个场景（例：容量规划、安全合规）
-  - 优化：根据业务变化调整算法参数（例：大促后优化流量预测模型）
+第一步：需求分析与场景聚焦
+
+1. 核心：从业务痛点出发，优先选择高频、高影响场景（例：“故障预测”“告警降噪”）
+2. 输出：场景清单、SLA 目标（例：故障预测准确率 >90%）
+
+第二步：技术选型与方案设计
+
+1. 选型矩阵：
+
+| 层面  | 选型原则        | 推荐技术                   |
+| --- | ----------- | ---------------------- |
+| 采集层 | 实时性≤10s、低侵入 | Kafka+Filebeat+Agent   |
+| 存储层 | 高吞吐、低成本     | 时序库+HDFS+Elasticsearch |
+| 计算层 | 实时计算、批处理兼顾  | Flink+Spark            |
+| 模型层 | 可解释性、易部署    | 孤立森林、决策树、LSTM          |
+
+2. 方案输出：技术架构图、部署拓扑图
+
+第三步：试点落地与效果验证
+
+1. 范围：选择 1-2 个业务线试点（例：电商订单业务线）
+2. 验证：对比试点前后的效率指标（例：MTTR 从 1 小时 → 15 分钟）
+
+第四步：全量推广与运营
+
+1. 推广：逐步覆盖所有业务线，配套用户培训
+2. 运营：建立数据质量监控、模型效果评估机制（例：每周评估异常检测准确率）
+
+第五步：持续迭代与优化
+
+1. 迭代：每季度新增 1-2 个场景（例：容量规划、安全合规）
+2. 优化：根据业务变化调整算法参数（例：大促后优化流量预测模型）
 
 #### 7.3.3 平台与现有系统集成
 
@@ -2563,50 +2577,231 @@ docker run -d --name n9e -p 17000:17000 \
 
 ### 7.6 实践操作
 
+完全可以！在简化场景中，Filebeat（日志采集）和Kafka（消息队列）都可以去掉，直接通过**应用日志文件→Flink→InfluxDB**的极简链路实现数据流转，进一步减少组件依赖和资源占用。
+
+#### 7.6.1 搭建“数据采集-实时处理-存储”的 AIOps 平台
+
+搭建“数据采集-实时处理-存储”的 AIOps 基础平台，支撑后续算法与应用落地
+
+##### 7.6.1.1 组件架构
+
+```txt
+[Ubuntu 22.04 服务器]
+    │
+    ├─→ [Python脚本] → 直接生成日志文件 → /var/log/ops/app.log
+    │       │
+    │       ↓
+    ├─→ [Flink] → 实时监控日志文件→解析+过滤ERROR→按服务分组
+    │       │
+    │       ↓
+    └─→ [InfluxDB] → 存储时序数据(服务ERROR日志计数)
+```
+
+在生产环节中，一般是先用 filebeat 采集到日志文件，再发送到 Kafka 队列中，再由 Flink 消费。
+
+这里简化操作，由 Flink 可以直接读取文件系统中的日志文件
+
+1. 用 Python 脚本直接生成日志文件（模拟应用输出）
+2. Flink直接通过文件系统连接器监控日志文件变化，省去 Filebeat 日志采集环节，和发给 Kafka 缓存的环节
+
+##### 7.6.1.2 准备环境
+
+```bash
+# 1. 安装依赖
+sudo apt update && sudo apt install -y docker.io openjdk-11-jre python3 python3-pip
+# sudo systemctl start docker && sudo systemctl enable docker
+# sudo usermod -aG docker $USER && newgrp docker
+pip3 install apache-flink influxdb-client
+
+# 2. 启动核心组件（仅Flink和InfluxDB）
+docker run -d --name influxdb -p 8086:8086 \
+  -e DOCKER_INFLUXDB_INIT_MODE=setup \
+  -e DOCKER_INFLUXDB_INIT_USERNAME=admin \
+  -e DOCKER_INFLUXDB_INIT_PASSWORD=admin123 \
+  -e DOCKER_INFLUXDB_INIT_ORG=ops-org \
+  -e DOCKER_INFLUXDB_INIT_BUCKET=ops-data \
+  influxdb:2.7
+
+docker run -d --name flink -p 8081:8081 \
+  -e FLINK_PROPERTIES="jobmanager.rpc.address: localhost" \
+  -v /var/log/ops:/var/log/ops  # 挂载日志目录到Flink容器
+  flink:1.16.0-scala_2.12
+```
+
+##### 7.6.1.3 模拟生成日志文件
+
+```python
+# 创建日志生成脚本：generate_logs.py
+cat > generate_logs.py << 'EOF'
+import time
+import random
+import logging
+from datetime import datetime
+
+# 直接写入日志文件（模拟应用输出）
+logging.basicConfig(
+    filename='/var/log/ops/app.log',
+    format='%(asctime)s [%(levelname)s] %(message)s',
+    level=logging.INFO
+)
+
+services = ["order-service", "pay-service", "user-service", "inventory-service"]
+errors = ["Connection timeout", "Null pointer exception", "Database error"]
+
+# 持续生成日志（每0.1秒一条）
+try:
+    while True:
+        service = random.choice(services)
+        if random.random() < 0.7:
+            logging.info(f"service={service} action=normal status=success")
+        else:
+            logging.error(f"service={service} action=critical status=failed error={random.choice(errors)}")
+        time.sleep(0.1)
+except KeyboardInterrupt:
+    pass
+EOF
+
+# 创建日志目录并启动生成脚本
+mkdir -p /var/log/ops && python3 generate_logs.py &
+```
+
+##### 7.6.1.4 Flink 直接读取日志文件并处理
+
+```python
+# 创建Flink处理脚本：flink_direct_processor.py
+cat > flink_direct_processor.py << 'EOF'
+from pyflink.table import EnvironmentSettings, TableEnvironment
+from pyflink.table.expressions import col, lit
+from pyflink.table.window import Tumble
+
+# 初始化Flink环境
+env_settings = EnvironmentSettings.in_streaming_mode()
+t_env = TableEnvironment.create(env_settings)
+
+# 直接读取日志文件（替代Kafka输入）
+t_env.execute_sql("""
+    CREATE TABLE log_files (
+        raw_log STRING
+    ) WITH (
+        'connector' = 'filesystem',
+        'path' = 'file:///var/log/ops/app.log',  # 挂载的日志文件路径
+        'format' = 'raw',
+        'source.monitor-interval' = '1000'  # 每1秒检查文件更新
+    )
+""")
+
+# 解析日志并过滤ERROR（与之前逻辑一致）
+parsed_table = t_env.from_path("log_files").select(
+    col("raw_log").substring(0, 23).alias("log_time"),
+    col("raw_log").regexp_extract("service=([a-z-]+)", 1).alias("service"),
+    col("raw_log").regexp_extract("\\[(INFO|ERROR)\\]", 1).alias("log_level")
+).filter(col("service") != "").filter(col("log_level") != "")
+
+# 按服务统计ERROR日志（10秒窗口）
+error_counts = parsed_table.filter(col("log_level") == lit("ERROR")) \
+    .window(Tumble.over(lit(10).seconds).on(col("log_time")).alias("w")) \
+    .group_by(col("service"), col("w")) \
+    .select(
+        col("service"),
+        col("w").end.alias("window_end"),
+        col("service").count.alias("error_count")
+    )
+
+# 写入InfluxDB（与之前一致）
+t_env.execute_sql("""
+    CREATE TABLE influxdb_sink (
+        service STRING,
+        window_end TIMESTAMP(3),
+        error_count BIGINT,
+        PRIMARY KEY (service, window_end) NOT ENFORCED
+    ) WITH (
+        'connector' = 'influxdb',
+        'url' = 'http://localhost:8086',
+        'token' = 'admin:admin123',
+        'org' = 'ops-org',
+        'bucket' = 'ops-data'
+    )
+""")
+
+error_counts.execute_insert("influxdb_sink").wait()
+EOF
+
+# 提交Flink作业
+docker cp flink_direct_processor.py flink:/opt/flink/
+docker exec -it flink ./bin/flink run -py /opt/flink/flink_direct_processor.py
+```
+
+##### 7.6.1.5 验证数据流转
+
+```bash
+# 安装InfluxDB CLI并查询
+wget https://dl.influxdata.com/influxdb/releases/influxdb2-client-2.7.3-linux-amd64.tar.gz
+tar xvfz influxdb2-client-2.7.3-linux-amd64.tar.gz
+sudo cp influxdb2-client-2.7.3-linux-amd64/influx /usr/local/bin/
+
+# 配置连接并查询
+influx config create --config-name local-config --host-url http://localhost:8086 --org ops-org --token admin:admin123 --active
+influx query 'from(bucket: "ops-data") |> range(start: -5m) |> filter(fn: (r) => r._field == "error_count")'
+```
+
 ## 8. 智能运维安全与合规
 
 ### 8.1 课程定位
 
-风险管控课，聚焦AIOps落地中的"安全底线"与"合规要求"，讲解安全风险、防护措施与合规落地路径，确保技术投入符合企业安全与监管要求。
+风险管控课，聚焦 AIOps 落地中的"安全底线"与"合规要求"，讲解安全风险、防护措施与合规落地路径，确保技术投入符合企业安全与监管要求。
 
 ### 8.2 学习目标
 
 1. 识别智能运维面临的三大核心安全风险
 2. 掌握数据全生命周期的安全防护措施
-3. 理解等保2.0对智能运维的合规要求与落地方法
+3. 理解等保 2.0 对智能运维的合规要求与落地方法
 
 ### 8.3 核心知识点
 
+智能运维（AIOps）的核心是通过自动化工具链、AI 模型分析、跨环境资源协同实现运维效率提升，但同时也引入了独特的安全风险 —— 例如自动化脚本权限滥用、AI 训练数据泄露、跨工具 API
+劫持、边缘设备运维漏洞等。零信任架构（Zero Trust Architecture, ZTA）在 AIOps 领域的实施，需围绕 “永不信任，始终验证；最小权限，动态适配” 的核心原则，结合
+AIOps 的技术栈（如监控工具、CI/CD 流水线、AI 模型平台、边缘节点）和运维场景（如故障自愈、容量调度、安全审计），分阶段落地。
+
 #### 8.3.1 智能运维的核心安全风险
 
-- 数据泄露风险：
-  - 场景：运维数据（含用户隐私、业务数据）在采集/传输/存储中泄露（例：某金融机构未加密存储监控数据，导致用户银行卡信息泄露）
-  - 危害：经济损失（罚款）、品牌声誉损害
-- 算法偏见风险：
-  - 场景：训练数据偏差导致算法误判（例：某运维算法因“只训练过白天数据”，漏报夜间故障）
-  - 危害：故障漏报→业务中断
-- 系统漏洞风险：
-  - 场景：AIOps平台组件（如Flink、Elasticsearch）存在未修复漏洞，被黑客利用（例：Elasticsearch未授权访问漏洞导致平台被入侵）
-  - 危害：数据被篡改、平台瘫痪
+数据泄露风险：
+
+1. 场景：运维数据（含用户隐私、业务数据）在采集/传输/存储中泄露（例：某金融机构未加密存储监控数据，导致用户银行卡信息泄露），比如：备份的安全、小黑屋+监视、微信记录
+2. 危害：经济损失（罚款）、品牌声誉损害
+
+算法偏见风险：
+
+1. 场景：训练数据偏差导致算法误判（例：某运维算法因“只训练过白天数据”，漏报夜间故障）
+2. 危害：故障漏报→业务中断
+
+系统漏洞风险：
+
+1. 场景：AIOps 平台组件（如 Flink、Elasticsearch）存在未修复漏洞，被黑客利用（例：Elasticsearch 未授权访问漏洞导致平台被入侵）
+2. 危害：数据被篡改、平台瘫痪
 
 #### 8.3.2 智能运维安全防护体系
 
-- 数据安全防护（全生命周期）：
-  - 采集阶段：敏感数据加密（例：用户手机号用AES加密采集）
-  - 传输阶段：TLS 1.3加密（例：Kafka数据传输启用SSL）
-  - 存储阶段：存储加密（时序库启用透明加密）、访问控制（基于角色的权限管理，RBAC）
-  - 使用阶段：数据脱敏（日志展示时隐藏用户身份证号）
-- 算法安全防护：
-  - 数据清洗：去除训练数据中的偏差（例：补充夜间故障样本）
-  - 模型审计：定期评估算法准确率、误报率，避免偏见累积
-- 系统安全防护：
-  - 漏洞管理：每月扫描平台组件漏洞，24小时内修复高危漏洞
-  - 安全审计：记录所有操作日志（如“谁修改了告警规则”），保留6个月以上
-  - 入侵检测：部署IDS/IPS，监控平台异常访问（例：异地IP登录平台）
+数据安全防护（全生命周期）：
+
+1. 采集阶段：敏感数据加密（例：用户手机号用 AES 加密采集）
+2. 传输阶段：TLS 1.3 加密（例：Kafka 数据传输启用 SSL）
+3. 存储阶段：存储加密（时序库启用透明加密）、访问控制（基于角色的权限管理，RBAC）
+4. 使用阶段：数据脱敏（日志展示时隐藏用户身份证号）
+
+算法安全防护：
+
+1. 数据清洗：去除训练数据中的偏差（例：补充夜间故障样本）
+2. 模型审计：定期评估算法准确率、误报率，避免偏见累积
+
+系统安全防护：
+
+1. 漏洞管理：每月扫描平台组件漏洞，24 小时内修复高危漏洞
+2. 安全审计：记录所有操作日志（如“谁修改了告警规则”），保留 6 个月以上
+3. 入侵检测：部署 IDS/IPS，监控平台异常访问（例：异地 IP 登录平台）
 
 #### 8.3.3 智能运维合规要求与落地
 
-- 等保2.0核心要求（针对运维系统）：
+- 等保 2.0 核心要求（针对运维系统）：
   - 身份认证：多因素认证（MFA），避免弱密码
   - 数据备份：重要数据（如故障日志）每日备份，异地容灾
   - 安全审计：审计日志需包含“操作人、时间、内容、结果”
@@ -2621,12 +2816,15 @@ docker run -d --name n9e -p 17000:17000 \
 
 #### 8.3.4 合规落地案例
 
-- 案例：某国企AIOps平台合规建设
-  1. 措施：
-     - 数据安全：部署数据加密网关，敏感数据加密传输
-     - 身份认证：启用USB-Key+密码双因素认证
-     - 审计监控：用ELK存储审计日志，保留18个月
-  2. 效果：通过等保三级认证，无任何数据安全事件
+案例：某国企AIOps平台合规建设
+
+措施：
+
+1. 数据安全：部署数据加密网关，敏感数据加密传输
+2. 身份认证：启用 USB-Key + 密码双因素认证
+3. 审计监控：用ELK存储审计日志，保留18个月
+
+效果：通过等保三级认证，无任何数据安全事件
 
 ### 8.4 典型实例
 
@@ -2640,7 +2838,32 @@ docker run -d --name n9e -p 17000:17000 \
 
 ### 8.6 实践操作
 
-## 第三天：行业应用与未来实战——拓展AIOps场景与能力
+#### 8.6.1 等保2.0合规自查与整改
+
+**核心目标**：基于等保2.0三级标准，完成AIOps平台合规自查，输出整改方案并落地关键项
+
+**关键步骤**：
+
+1. 自查清单执行：对照等保2.0三级要求，检查“身份认证”“安全审计”“数据备份”等10项核心指标（如“是否启用多因素认证”“审计日志是否保留6个月”）；
+2. 差距分析：记录未达标项（如“未启用MFA”“日志仅保留3个月”）；
+3. 整改落地：
+   - 启用MFA：在AIOps平台添加“手机验证码+密码”双因素认证；
+   - 延长日志留存：配置ELK日志存储周期为18个月；
+4. 验证：测试MFA登录（需成功），查询6个月前的审计日志（需可查）。
+
+**预期结果**：核心合规项整改完成，自查通过率从60%提升至90%，满足等保2.0三级基础要求。
+
+#### 8.6.2 运维数据全生命周期加密（采集-传输-存储）
+
+**核心目标**：实现运维数据（日志、指标）的全链路加密，符合等保2.0数据安全要求\
+**关键步骤**：
+
+1. 采集加密：在Filebeat配置中启用TLS加密（指定CA证书），加密日志采集链路；
+2. 传输加密：Kafka启用SSL加密（配置服务端/客户端证书），加密数据传输；
+3. 存储加密：InfluxDB启用透明数据加密（TDE），设置加密密钥，加密存储数据；
+4. 验证：用Wireshark抓包查看Kafka传输数据（需为加密内容），尝试无密钥访问InfluxDB（需拒绝）。
+
+**预期结果**：全链路数据加密生效，抓包无法解析明文，无密钥无法访问存储数据，符合等保2.0“数据传输/存储加密”要求。
 
 ## 9. 智能运维在云环境中的应用
 
