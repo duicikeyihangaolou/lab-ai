@@ -19,6 +19,18 @@
 
 ### 1.3 核心知识点
 
+参考：
+
+1. 机器学习理论：<https://blog.wuwenxiang.net/Machine-Learning>
+2. 机器学习官方代码样例：<https://scikit-learn.cn/1.6/auto_examples/neighbors/plot_lof_novelty_detection.html>
+3. 数据分析模块：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md#54-%E6%95%B0%E6%8D%AE%E5%88%86%E6%9E%90>
+4. 机器学习例子：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/python-exec-public.py#L2607>
+5. AI
+   和神经网络基础：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md#7-%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD>
+6. Prometheus：<https://gitee.com/dev-99cloud/lab-openstack/blob/master/doc/class-03-OpenStack-Maintenance.md#41-prometheus-%E7%AE%80%E4%BB%8B>
+7. Python：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md>
+8. Ansible：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/automation.md#23-ansible-%E5%9F%BA%E7%A1%80>
+
 #### 1.3.1 AIOps 的诞生背景
 
 - 数字化转型驱动：企业 IT 系统复杂度（服务器数量、微服务组件）与数据量呈指数级增长，传统人工运维“力不从心”（例：某电商从单体架构迁移后，系统组件从10个增至200+，运维团队扩 3
@@ -504,17 +516,6 @@ Grafana 创建 CPU / 内存监控面板（用模板，零配置）
 4. 预期结果：面板自动显示 CPU 使用率趋势图、内存使用率趋势图，数据每 10 秒更新一次，支持鼠标 hover 看具体时间的指标值。
 
 ## 3. 智能运维算法基础
-
-机器学习理论：<https://blog.wuwenxiang.net/Machine-Learning>
-
-机器学习官方代码样例：<https://scikit-learn.cn/1.6/auto_examples/neighbors/plot_lof_novelty_detection.html>
-
-数据分析模块：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md#54-%E6%95%B0%E6%8D%AE%E5%88%86%E6%9E%90>
-
-机器学习例子：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/python-exec-public.py#L2607>
-
-AI
-和神经网络基础：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md#7-%E4%BA%BA%E5%B7%A5%E6%99%BA%E8%83%BD>
 
 ### 3.1 课程定位
 
@@ -1611,8 +1612,6 @@ python3 predict_failure.py
 
 #### 5.3.2 智能监控工具选型与落地
 
-Prometheus：参考：<https://gitee.com/dev-99cloud/lab-openstack/blob/master/doc/class-03-OpenStack-Maintenance.md#41-prometheus-%E7%AE%80%E4%BB%8B>
-
 1. 核心能力：拉取式采集、PromQL灵活查询、时序数据存储（例：用PromQL查询“过去5分钟CPU平均使用率”）
 2. 适用场景：云原生环境、大规模集群监控
 
@@ -2467,10 +2466,6 @@ docker volume rm prometheus-data grafana-data n9e-data
 3. 能结合案例分析自动化运维的落地效果
 
 ### 6.3 核心知识点
-
-参考：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/we-know-python.md>
-
-参考：<https://gitee.com/duicikeyihangaolou/training-python/blob/master/doc/automation.md#23-ansible-%E5%9F%BA%E7%A1%80>
 
 #### 6.3.1 自动化运维的核心价值与定位
 
@@ -4009,10 +4004,11 @@ is_anomaly = model.predict(current_cpu)  # 输出-1（异常）或1（正常）
 - **决策树**：基于进程特征（CPU使用率、内存增长趋势、启动时间、关联端口等）分类，判断进程是否为「异常源」（例如，新启动的未知进程更可能是异常源）。
 - **关联规则**：挖掘「进程异常」与「系统状态」的关联关系（例如，`进程A高CPU + 端口3306连接数突增 → 根因是数据库慢查询`）。
 
-- **实现方式**：
-  1. 收集历史故障数据，标注特征（如`进程名=python3`、`内存增长率>5%/min`、`网络连接数>1000`）和根因标签（如`应用死循环`、`数据库阻塞`）。
-  2. 用决策树训练分类模型，输入当前进程的特征，输出「根因概率」。
-  3. 用关联规则挖掘补充，发现特征间的隐藏关联（如`java进程高CPU`常与`JVM堆内存溢出`同时出现）。
+**实现方式**：
+
+1. 收集历史故障数据，标注特征（如`进程名=python3`、`内存增长率>5%/min`、`网络连接数>1000`）和根因标签（如`应用死循环`、`数据库阻塞`）。
+2. 用决策树训练分类模型，输入当前进程的特征，输出「根因概率」。
+3. 用关联规则挖掘补充，发现特征间的隐藏关联（如`java进程高CPU`常与`JVM堆内存溢出`同时出现）。
 
 ```python
 # 决策树根因分类示例
@@ -4057,11 +4053,12 @@ root_cause = model.predict(current_encoded)  # 输出：["死循环"]
 - **原理**：通过与环境交互（执行「终止进程」「重启服务」等动作），学习不同动作的「奖励值」（如恢复时间越短，奖励越高），逐步优化策略。
 - **适用场景**：避免机械地「终止进程」（可能导致业务中断），而是根据历史效果选择最优操作（例如，对`java`进程，「重启JVM」比「直接杀进程」恢复更快）。
 
-- **实现方式**：
-  - 状态（State）：当前CPU使用率、异常进程特征、业务时段（如白天/夜间）。
-  - 动作（Action）：`kill_process`、`restart_service`、`scale_up`（扩容）。
-  - 奖励（Reward）：`-恢复时间（秒）`（恢复越快，奖励越高）。
-  - 训练目标：学习在特定状态下选择奖励最高的动作。
+实现方式：
+
+- 状态（State）：当前CPU使用率、异常进程特征、业务时段（如白天/夜间）。
+- 动作（Action）：`kill_process`、`restart_service`、`scale_up`（扩容）。
+- 奖励（Reward）：`-恢复时间（秒）`（恢复越快，奖励越高）。
+- 训练目标：学习在特定状态下选择奖励最高的动作。
 
 ##### 12.6.2.3 AI分析在Demo中的集成方案（端到端流程）
 
