@@ -11,3 +11,15 @@
 ## 课程列表
 
 - [AIOps 智能运维原理与实战](docs/aiops.md)
+- [Agent 开发](docs/agent.md)
+
+## 虚拟环境
+
+```bash
+python3 -m virtualenv .venv
+source .venv/bin/activate
+
+# ...
+
+deactivate
+```
