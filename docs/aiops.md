@@ -3652,315 +3652,537 @@ AIOps 的技术栈（如监控工具、CI/CD 流水线、AI 模型平台、边�
 
 #### 12.6.1 端到端AIOps Demo：CPU异常检测与自动恢复
 
+在 ali-lab（Ubuntu 24.04，4 vCPU，约 15 GiB 内存）上按下面的命令跑通过。空闲时四个容器合计大约 750MB 内存。打满测试进程后，Prometheus 上整机 CPU
+到 96%，大约 90 秒夜莺回调一次，Ansible 结束测试进程，回调 HTTP 200，耗时约 2 秒。
+
 ##### 12.6.1.1 架构关系（ASCII图）
 
 ```
-[Ubuntu 22.04 服务器]
+[Ubuntu 24.04]
     │
-    ├─→ [测试程序] → 模拟CPU高负载
+    ├─→ [high_cpu_test.py] → 占满 CPU核数-1 个核
+    │
+    ├─→ [Node Exporter :9100] → 采集主机 CPU
     │       │
     │       ↓
-    ├─→ [Node Exporter] → 采集CPU等主机指标
+    ├─→ [Prometheus :9090] → 存指标
     │       │
     │       ↓
-    ├─→ [Prometheus] → 存储指标数据
+    ├─→ [MySQL :3306] → 夜莺的库
+    ├─→ [N9E :17000] → 查 Prometheus，CPU>70% 持续 60 秒后回调
+    │       │         Redis 用夜莺自带的 miniredis，不用再起容器
+    │       ↓
+    ├─→ [ai_analyzer.py :5000] → 只认 high_cpu_test.py
     │       │
     │       ↓
-    ├─→ [N9E(夜莺)] → 监控告警 + 调用AI分析
-    │       │
-    │       ↓
-    ├─→ [AI分析脚本] → 定位高CPU进程
-    │       │
-    │       ↓
-    └─→ [Ansible] → 自动重启异常进程
+    └─→ [Ansible] → 结束这个测试进程，CPU 回到正常
 ```
+
+夜莺当前镜像不能 `docker run nightingaleos/n9e` 单容器起来：默认 SQLite 在建表时会 `database is locked`，进程不监听 17000。下面改用
+MySQL。Webhook 也不在告警规则上，而在一条通知规则的 Callback 里。
 
 ##### 12.6.1.2 环境准备
 
-```bash
-# 更新系统并安装依赖
-sudo apt update && sudo apt upgrade -y
-sudo apt install -y docker.io python3 python3-pip ansible
-sudo systemctl start docker && sudo systemctl enable docker
-sudo usermod -aG docker $USER && newgrp docker  # 配置免sudo使用docker
+端口 9100、9090、3306、17000、5000 需要空着。不要 `apt upgrade`，`needrestart` 会把安装拖很久。
 
-# 安装Python依赖
-pip3 install requests psutil
+```bash
+sudo apt-get update
+sudo apt-get install -y ansible python3-venv python3-pip curl
+
+sudo mkdir -p /root/aiops-cpu
+cd /root/aiops-cpu
+python3 -m venv .venv
+. .venv/bin/activate
+pip install flask psutil
+```
+
+Ubuntu 24.04 的系统 Python 受 PEP 668 限制，直接 `pip3 install` 会失败，所以用虚拟环境。Flask 要装，后面的分析服务用它。
+
+这台机器访问 Docker Hub 会停在 `Pulling fs layer`。从镜像站拉下来，再打回下面 `docker run` 使用的名字：
+
+```bash
+mirror_pull() {
+  local src="$1" dst="$2"
+  sudo docker pull "docker.m.daocloud.io/${src}"
+  sudo docker tag "docker.m.daocloud.io/${src}" "${dst}"
+}
+mirror_pull prom/node-exporter:v1.7.0 prom/node-exporter:v1.7.0
+mirror_pull prom/prometheus:v2.45.0 prom/prometheus:v2.45.0
+mirror_pull library/mysql:8 mysql:8
+mirror_pull flashcatcloud/nightingale:latest flashcatcloud/nightingale:latest
 ```
 
 ##### 12.6.1.3 分步部署与配置
 
-步骤1：部署Node Exporter（指标采集）
+步骤1：部署 Node Exporter
 
 ```bash
-# 使用host网络模式运行Node Exporter，确保能收集主机信息
-docker run -d --name node-exporter --net=host --restart=always -v /proc:/host/proc:ro -v /sys:/host/sys:ro -v /:/rootfs:ro prom/node-exporter:v1.7.0 --path.procfs=/host/proc --path.sysfs=/host/sys --collector.filesystem.ignored-mount-points="^/(sys|proc|dev|host|etc)($$|/)"
+sudo docker rm -f node-exporter >/dev/null 2>&1 || true
+sudo docker run -d --name node-exporter --net=host --restart=always \
+  -v /proc:/host/proc:ro -v /sys:/host/sys:ro -v /:/rootfs:ro \
+  prom/node-exporter:v1.7.0 \
+  --path.procfs=/host/proc --path.sysfs=/host/sys \
+  --collector.filesystem.ignored-mount-points='^/(sys|proc|dev|host|etc)($|/)'
+curl -sf http://127.0.0.1:9100/metrics | grep -c node_cpu_seconds_total
 ```
 
-- 注释：使用host网络让容器能访问主机信息，挂载必要的系统目录用于采集指标
-- 验证：访问 http://localhost:9100/metrics 应能看到主机指标数据
+`grep -c` 应大于 0。正则用单引号。双引号里的 `$$` 会被 shell 换成当前进程号。
 
-步骤2：部署Prometheus（指标存储）
+步骤2：部署 Prometheus
 
 ```bash
-# 创建Prometheus配置文件目录
-mkdir -p /tmp/prometheus
-
-# 创建配置文件
-cat > /tmp/prometheus/prometheus.yml << 'EOF'
+sudo mkdir -p /root/aiops-cpu/prometheus
+sudo tee /root/aiops-cpu/prometheus/prometheus.yml >/dev/null << 'EOF'
 global:
-  scrape_interval: 10s  # 每10秒抓取一次数据
+  scrape_interval: 10s
 
 scrape_configs:
-  - job_name: 'node'
+  - job_name: node
     static_configs:
-      - targets: ['localhost:9100']  # Node Exporter地址
+      - targets: ['127.0.0.1:9100']
 EOF
 
-# 启动Prometheus容器
-docker run -d --name prometheus --net=host --restart=always -v /tmp/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml -v prometheus-data:/prometheus prom/prometheus:v2.45.0 --config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/prometheus --web.enable-lifecycle
+sudo docker rm -f prometheus >/dev/null 2>&1 || true
+sudo docker run -d --name prometheus --net=host --restart=always \
+  -v /root/aiops-cpu/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml \
+  -v prometheus-data:/prometheus \
+  prom/prometheus:v2.45.0 \
+  --config.file=/etc/prometheus/prometheus.yml \
+  --storage.tsdb.path=/prometheus \
+  --web.enable-lifecycle
+curl -sf 'http://127.0.0.1:9090/api/v1/query?query=up'
 ```
 
-- 注释：配置Prometheus从Node Exporter抓取数据，使用host网络简化配置
-- 验证：访问 http://localhost:9090 应能打开Prometheus界面
+返回里应有 `"job":"node"` 且值为 1。配置放在 `/root/aiops-cpu`，不要放 `/tmp`，重启后 `/tmp` 会丢。
 
-步骤3：部署N9E（夜莺，监控告警）
+步骤3：部署 MySQL（夜莺的库）
 
 ```bash
-# 启动N9E容器
-docker run -d --name n9e --net=host --restart=always -v n9e-data:/opt/n9e/data nightingaleos/n9e:v6.1.0
+sudo docker rm -f n9e-mysql >/dev/null 2>&1 || true
+sudo docker run -d --name n9e-mysql --net=host --restart=always \
+  -e MYSQL_ROOT_PASSWORD=1234 \
+  -e MYSQL_DATABASE=n9e_v6 \
+  -v n9e-mysql:/var/lib/mysql \
+  mysql:8 \
+  --character-set-server=utf8mb4 \
+  --collation-server=utf8mb4_general_ci \
+  --innodb-buffer-pool-size=256M
+
+for i in $(seq 1 40); do
+  if sudo docker exec n9e-mysql mysql -uroot -p1234 -h127.0.0.1 -e 'SELECT 1' >/dev/null 2>&1; then
+    echo "mysql ready"
+    break
+  fi
+  sleep 3
+done
 ```
 
-- 注释：夜莺是国产开源监控告警系统，使用host网络便于与其他组件通信
-- 验证：访问 http://localhost:17000 ，使用admin/admin登录
+第一次初始化大约一分钟。`mysqladmin ping` 在密码生效前也会成功，所以上面用 `SELECT 1` 判断。
 
-步骤4：配置N9E连接Prometheus并设置告警
+步骤4：部署 N9E
 
-1. 登录N9E控制台（http://localhost:17000，admin/admin）
-2. 配置数据源：
-   - 点击左侧"系统设置" → "数据源" → "添加数据源"
-   - 类型选择"Prometheus"，名称填写"prometheus"，URL填写"http://localhost:9090"
-   - 点击"测试连接"，显示成功后保存
-
-3. 创建告警规则：
-   - 点击左侧"告警配置" → "规则管理" → "新建规则"
-   - 规则名称：`CPU使用率过高`
-   - 指标表达式：`100 - (sum(rate(node_cpu_seconds_total{mode="idle"}[5m])) by (instance) * 100 / sum(rate(node_cpu_seconds_total[5m])) by (instance)) > 70`
-   - 持续时间：`30s`（CPU高负载持续30秒触发告警）
-   - 严重级别：`P0`
-   - 通知渠道：点击"添加通知渠道"，选择"Webhook"
-   - Webhook地址：`http://localhost:5000/alert`（我们将在下一步创建这个服务）
-   - 保存规则
-
-步骤5：创建AI分析服务（定位高CPU进程）
+镜像里的默认配置是 SQLite。只改数据库两行，其余保持镜像原样。工作目录必须是 `/app`，否则找不到 `etc/metrics.yaml`。镜像默认命令是 `/app/n9e -h`，要改成
+`/app/n9e`。
 
 ```bash
-# 创建AI分析脚本
-cat > ai_analyzer.py << 'EOF'
-from flask import Flask, request, jsonify
-import psutil
-import subprocess
+cd /root/aiops-cpu
+cid=$(sudo docker create flashcatcloud/nightingale:latest)
+sudo docker cp "$cid":/app/etc/config.toml /root/aiops-cpu/config.toml
+sudo docker rm "$cid" >/dev/null
+
+python3 - << 'PY'
+from pathlib import Path
+p = Path("/root/aiops-cpu/config.toml")
+text = p.read_text()
+text = text.replace('DBType = "sqlite"', 'DBType = "mysql"', 1)
+old = 'DSN = "n9e.db"'
+new = 'DSN = "root:1234@tcp(127.0.0.1:3306)/n9e_v6?charset=utf8mb4&parseTime=True&loc=Local&allowNativePasswords=true"'
+if old not in text:
+    raise SystemExit("dsn line missing")
+p.write_text(text.replace(old, new, 1))
+print("config patched")
+PY
+
+sudo docker rm -f n9e >/dev/null 2>&1 || true
+sudo docker run -d --name n9e --net=host --restart=always \
+  -v /root/aiops-cpu/config.toml:/app/etc/config.toml:ro \
+  -w /app \
+  flashcatcloud/nightingale:latest /app/n9e
+
+for i in $(seq 1 60); do
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://127.0.0.1:17000/api/n9e/site-info || true)
+  if [ "$code" = "200" ] || [ "$code" = "401" ]; then
+    echo "n9e ready"
+    break
+  fi
+  sleep 5
+done
+sudo docker logs n9e 2>&1 | tail -5
+```
+
+第一次启动要建一百多张表，大约 3 分钟。日志里出现 `http server listening` 和 `root/root.2020` 即可。登录账号是 `root` /
+`root.2020`，不是 `admin` / `admin`。
+
+步骤5：把 Prometheus 接到夜莺，并加上回调
+
+当前版本的页面把 Webhook 放在「通知规则」里，告警规则上没有直接填 URL 的位置。下面的脚本和页面写的是同一套数据，重复执行不会再建第二条。
+
+```bash
+cat > /root/aiops-cpu/configure_n9e.py << 'EOF'
+#!/usr/bin/env python3
 import json
+import urllib.request
+
+BASE = "http://127.0.0.1:17000"
+PROMQL = (
+    '100 - (sum(rate(node_cpu_seconds_total{mode="idle"}[1m])) '
+    '/ sum(rate(node_cpu_seconds_total[1m])) * 100) > 70'
+)
+
+
+def call(method, path, body=None, token=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", "Bearer " + token)
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        return json.load(resp)
+
+
+login = call("POST", "/api/n9e/auth/login", {"username": "root", "password": "root.2020"})
+token = login["dat"]["access_token"]
+
+channels = call("GET", "/api/n9e/notify-channel-configs", token=token)["dat"]
+callback = next(c for c in channels if c.get("ident") == "callback")
+callback["request_config"]["http_request_config"]["timeout"] = 60000
+call("PUT", "/api/n9e/notify-channel-config/%s" % callback["id"], callback, token=token)
+
+brief = call("GET", "/api/n9e/datasource/brief", token=token)["dat"]
+prom = next((d for d in brief if d["name"] == "prometheus"), None)
+if prom is None:
+    created = call(
+        "POST",
+        "/api/n9e/datasource/upsert",
+        {
+            "name": "prometheus",
+            "identifier": "prometheus",
+            "description": "host prometheus",
+            "plugin_type": "prometheus",
+            "category": "timeseries",
+            "cluster_name": "default",
+            "settings": {"tsdb_type": "Prometheus"},
+            "status": "enabled",
+            "http": {
+                "timeout": 10000,
+                "dial_timeout": 3000,
+                "tls": {"skip_tls_verify": False},
+                "max_idle_conns_per_host": 100,
+                "url": "http://127.0.0.1:9090",
+            },
+            "auth": {"basic_auth": False, "basic_auth_user": "", "basic_auth_password": ""},
+            "is_default": False,
+            "force_save": True,
+        },
+        token=token,
+    )
+    ds_id = (created.get("data") or created.get("dat"))["id"]
+else:
+    ds_id = prom["id"]
+
+rules = call("GET", "/api/n9e/notify-rules", token=token)["dat"] or []
+notify = next((r for r in rules if r["name"] == "cpu-webhook"), None)
+if notify is None:
+    created = call(
+        "POST",
+        "/api/n9e/notify-rules",
+        [
+            {
+                "name": "cpu-webhook",
+                "enable": True,
+                "notify_configs": [
+                    {
+                        "channel_id": callback["id"],
+                        "params": {
+                            "callback_url": "http://127.0.0.1:5000/alert",
+                            "note": "aiops",
+                        },
+                        "severities": [1, 2, 3],
+                    }
+                ],
+            }
+        ],
+        token=token,
+    )
+    notify_id = created["dat"][0]["id"]
+else:
+    notify_id = notify["id"]
+
+alerts = call("GET", "/api/n9e/busi-group/1/alert-rules", token=token)["dat"] or []
+if any(r["name"] == "CPU使用率过高" for r in alerts):
+    print("alert rule exists")
+else:
+    created = call(
+        "POST",
+        "/api/n9e/busi-group/1/alert-rules",
+        [
+            {
+                "disabled": 0,
+                "name": "CPU使用率过高",
+                "note": "host cpu above 70 percent",
+                "prod": "metric",
+                "cate": "prometheus",
+                "rule_config": {"queries": [{"prom_ql": PROMQL, "severity": 1}]},
+                "prom_eval_interval": 15,
+                "prom_for_duration": 60,
+                "notify_recovered": 0,
+                "notify_repeat_step": 1,
+                "notify_max_number": 0,
+                "recover_duration": 0,
+                "notify_rule_ids": [notify_id],
+                "notify_version": 1,
+                "datasource_queries": [{"match_type": 0, "op": "in", "values": [ds_id]}],
+                "enable_days_of_weeks": [["0", "1", "2", "3", "4", "5", "6"]],
+                "enable_stimes": ["00:00"],
+                "enable_etimes": ["23:59"],
+                "enable_in_bg": 0,
+            }
+        ],
+        token=token,
+    )
+    print("alert", created.get("dat"))
+
+print("datasource", ds_id, "notify_rule", notify_id)
+EOF
+python3 /root/aiops-cpu/configure_n9e.py
+```
+
+表达式用 1 分钟窗口，持续 60 秒才告警。`rate(...[5m])` 配 30 秒持续时间对不上：5 分钟窗口里刚起来的负载会被前面的空闲稀释掉，30 秒内看不到超过 70%。
+
+Callback 默认超时 10 秒。主机 CPU 接近打满时，Ansible 冷启动可能超过 10 秒，夜莺会记一次超时再重试。脚本把这条渠道改成 60 秒。回调地址必须是
+`http://127.0.0.1:5000/alert`：夜莺用了主机网络，`127.0.0.1` 就是实验机。
+
+要在自己电脑上看页面，安全组不必放行 17000：
+
+```bash
+ssh -L 17000:127.0.0.1:17000 -L 9090:127.0.0.1:9090 ali-lab
+```
+
+然后打开 http://127.0.0.1:17000 ，`root` / `root.2020`。业务组 Default Busi Group 里有规则「CPU使用率过高」。
+
+步骤6：分析服务
+
+夜莺 POST 过来的是一个 JSON 数组，不是单个对象。`psutil` 第一次读 `cpu_percent` 得到的是 0，所以先采样再读。只结束命令行里带 `high_cpu_test.py`
+的进程。整机 CPU 最高的进程可能是别的服务，不能按「谁最高杀谁」来做。`pkill` 的匹配串写成 `[h]igh_cpu_test.py`，避免把正在执行这条命令的 shell 自己杀掉。
+
+```bash
+cat > /root/aiops-cpu/ai_analyzer.py << 'EOF'
+import json
+import subprocess
+import threading
+from pathlib import Path
+
+import psutil
+from flask import Flask, jsonify, request
 
 app = Flask(__name__)
+LOG = Path("/root/aiops-cpu/analyzer.log")
+LOCK = threading.Lock()
 
-# 接收N9E告警的接口
-@app.route('/alert', methods=['POST'])
-def handle_alert():
-    data = request.json
-    print(f"收到告警: {json.dumps(data, indent=2)}")
-    
-    # 查找CPU使用率最高的进程
-    top_process = find_top_cpu_process()
-    print(f"高CPU使用率进程: {top_process}")
-    
-    # 调用Ansible重启进程
-    if top_process:
-        restart_result = restart_process_with_ansible(top_process['pid'])
-        return jsonify({
-            "status": "success",
-            "process": top_process,
-            "restart_result": restart_result
-        })
-    
-    return jsonify({"status": "error", "message": "未找到高CPU进程"})
+def log(msg):
+    print(msg, flush=True)
+    with LOG.open("a") as f:
+        f.write(msg + "\n")
 
-# 查找CPU使用率最高的进程
-def find_top_cpu_process():
-    processes = []
-    for proc in psutil.process_iter(['pid', 'name', 'username', 'cpu_percent']):
+def burner_processes():
+    found = []
+    for proc in psutil.process_iter(["pid", "name", "username", "cmdline"]):
         try:
-            processes.append(proc.info)
+            cmd = " ".join(proc.info["cmdline"] or [])
         except (psutil.NoSuchProcess, psutil.AccessDenied):
-            pass
-    
-    # 按CPU使用率排序，取最高的一个
-    if processes:
-        return sorted(processes, key=lambda x: x['cpu_percent'], reverse=True)[0]
-    return None
+            continue
+        if "high_cpu_test.py" in cmd and "pkill" not in cmd:
+            found.append(proc)
+    return found
 
-# 使用Ansible重启进程
-def restart_process_with_ansible(pid):
-    # 创建Ansible临时剧本
-    playbook = f"""
-    - hosts: localhost
-      tasks:
-        - name: 终止进程 {pid}
-          ansible.builtin.command: kill -9 {pid}
-          ignore_errors: yes
-          
-        - name: 检查进程是否已终止
-          ansible.builtin.command: ps -p {pid}
-          register: process_status
-          ignore_errors: yes
-          
-        - name: 显示结果
-          ansible.builtin.debug:
-            msg: "进程 {pid} 已成功终止"
-          when: process_status.rc != 0
-    """
-    
-    with open('restart_process.yml', 'w') as f:
-        f.write(playbook)
-    
-    # 执行Ansible剧本
+def sample_top():
+    procs = burner_processes()
+    for proc in procs:
+        try:
+            proc.cpu_percent(interval=None)
+        except psutil.Error:
+            pass
+    psutil.cpu_percent(interval=0.4)
+    ranked = []
+    for proc in procs:
+        try:
+            info = proc.as_dict(attrs=["pid", "name", "username", "cmdline"])
+            info["cpu_percent"] = proc.cpu_percent(interval=None)
+            info["cmdline"] = " ".join(info["cmdline"] or [])
+            ranked.append(info)
+        except psutil.Error:
+            pass
+    if not ranked:
+        return None
+    return max(ranked, key=lambda x: x["cpu_percent"] or 0)
+
+def stop_with_ansible():
+    playbook = """
+- hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: 终止 high_cpu_test
+      ansible.builtin.command: "pkill -f [h]igh_cpu_test.py"
+      register: killed
+      failed_when: false
+    - name: 确认测试进程已退出
+      ansible.builtin.command: "pgrep -f [h]igh_cpu_test.py"
+      register: still
+      failed_when: false
+      changed_when: false
+    - name: 结果
+      ansible.builtin.debug:
+        msg: "high_cpu_test 已终止"
+      when: still.rc != 0
+"""
+    path = Path("/root/aiops-cpu/restart_process.yml")
+    path.write_text(playbook)
     result = subprocess.run(
-        ['ansible-playbook', 'restart_process.yml', '-c', 'local'],
+        ["ansible-playbook", str(path), "-i", "localhost,", "-c", "local"],
+        cwd="/root/aiops-cpu",
         capture_output=True,
-        text=True
+        text=True,
     )
-    
     return {
-        "stdout": result.stdout,
-        "stderr": result.stderr,
-        "returncode": result.returncode
+        "returncode": result.returncode,
+        "stdout": result.stdout[-2000:],
+        "stderr": result.stderr[-1000:],
     }
 
-if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=True)
-EOF
-```
-
-步骤6：启动AI分析服务
-
-```bash
-# 后台启动AI分析服务
-python3 ai_analyzer.py &
-```
-
-- 注释：这是一个简单的Flask服务，接收告警并分析高CPU进程
-- 验证：服务启动后会监听5000端口
-
-步骤7：创建测试程序（模拟高CPU负载）
-
-```bash
-# 创建一个会占用高CPU的测试脚本
-cat > high_cpu_test.py << 'EOF'
-import time
-
-# 无限循环，占用CPU
-def high_cpu_function():
-    while True:
-        # 简单计算，消耗CPU
-        result = 0
-        for i in range(1000000):
-            result += i
-        time.sleep(0.1)  # 短暂休息，避免100%占用
+@app.route("/alert", methods=["POST"])
+def handle_alert():
+    data = request.get_json(force=True, silent=True)
+    log("收到告警: " + json.dumps(data, ensure_ascii=False)[:2000])
+    events = data if isinstance(data, list) else [data or {}]
+    if events and all(e.get("is_recovered") for e in events if isinstance(e, dict)):
+        return jsonify({"status": "recovered"})
+    with LOCK:
+        top = sample_top()
+        log("高CPU测试进程: %s" % top)
+        if not top:
+            return jsonify({"status": "error", "message": "未找到 high_cpu_test.py"})
+        restarted = stop_with_ansible()
+    log("ansible returncode=%s" % restarted["returncode"])
+    return jsonify({"status": "success", "process": top, "restart_result": restarted})
 
 if __name__ == "__main__":
-    print("开始高CPU负载测试...")
-    high_cpu_function()
+    app.run(host="0.0.0.0", port=5000, debug=False)
+EOF
+
+cd /root/aiops-cpu
+# 用 [a] 避免这条命令的命令行把自己匹配进去
+kill $(pgrep -f '[a]i_analyzer.py') 2>/dev/null || true
+nohup .venv/bin/python ai_analyzer.py > analyzer.stdout 2>&1 &
+sleep 1
+curl -s -m 3 -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:5000/alert \
+  -H 'Content-Type: application/json' -d '[{"is_recovered":true}]'
+```
+
+最后一行应打印 `200`。`debug=True` 会再拉起一个重载进程，不要开。Ansible 必须带 `-i localhost, -c local`，否则找不到主机清单。
+
+步骤7：测试程序
+
+4 核上一个 Python 线程最多约占 25%，到不了 70%。脚本按「核数 - 1」起忙循环，留一个核给采集和回调。进程里不要 `sleep`，否则占不满。
+
+```bash
+cat > /root/aiops-cpu/high_cpu_test.py << 'EOF'
+import os
+import time
+import multiprocessing
+
+def burn():
+    while True:
+        x = 0
+        for i in range(2_000_000):
+            x += i
+
+if __name__ == "__main__":
+    workers = max(1, (os.cpu_count() or 2) - 1)
+    print("start %s busy workers" % workers, flush=True)
+    for _ in range(workers):
+        multiprocessing.Process(target=burn, daemon=True).start()
+    while True:
+        time.sleep(3600)
 EOF
 ```
 
 ##### 12.6.1.4 端到端测试流程
 
-启动高CPU测试程序
+先确认分析服务在听 5000，再启动测试程序。告警大约要 2 分钟：1 分钟窗口被高负载填满，再持续 60 秒。
 
 ```bash
-# 启动测试程序，模拟CPU高负载
-python3 high_cpu_test.py &
+cd /root/aiops-cpu
+: > analyzer.log
+nohup .venv/bin/python high_cpu_test.py > high_cpu.stdout 2>&1 &
+
+# 看测试进程。4 核上应有 3 个子进程，每个接近 100%。
+ps -eo pcpu,pid,cmd | grep '[h]igh_cpu_test.py'
+
+# 过大约 1 分钟再查，数值应超过 70
+curl -sG http://127.0.0.1:9090/api/v1/query --data-urlencode \
+  'query=100 - (sum(rate(node_cpu_seconds_total{mode="idle"}[1m])) / sum(rate(node_cpu_seconds_total[1m])) * 100)'
 ```
 
-- 注释：这个程序会持续占用一定的CPU资源，触发我们设置的告警阈值
+然后看分析日志，应出现一次「收到告警」、一条 `high_cpu_test.py` 的进程记录，以及 `ansible returncode=0`：
 
-监控整个流程
+```bash
+tail -f /root/aiops-cpu/analyzer.log
+```
 
-1. **观察CPU使用率**：
-   ```bash
-   top  # 查看CPU使用情况，应该能看到python3 high_cpu_test.py进程占用较高CPU
-   ```
-
-2. **查看Prometheus数据**：
-   - 访问 http://localhost:9090
-   - 在查询框输入
-     `100 - (sum(rate(node_cpu_seconds_total{mode="idle"}[5m])) by (instance) * 100 / sum(rate(node_cpu_seconds_total[5m])) by (instance))`
-   - 点击"Execute"，应该能看到CPU使用率超过70%
-
-3. **观察N9E告警**：
-   - 访问 http://localhost:17000
-   - 点击左侧"告警中心" → "告警历史"
-   - 约30秒后，应该能看到新的告警记录
-
-4. **验证AI分析和自动恢复**：
-   - 查看AI分析服务的输出，应该能看到类似以下内容：
-     ```
-     收到告警: { ... }
-     高CPU使用率进程: {'pid': 12345, 'name': 'python3', 'username': 'ubuntu', 'cpu_percent': 85.0}
-     ```
-   - 再次运行 `top` 命令，应该发现原来的high_cpu_test.py进程已经被终止
+日志停住以后再查进程，应已经没有 `high_cpu_test.py`。夜莺页面的告警历史里有规则「CPU使用率过高」。恢复动作是把测试进程停掉，CPU
+自己下来。不要把测试程序再拉起来，否则告警会反复触发。
 
 ##### 12.6.1.5 资源占用情况
 
+空闲时在 ali-lab 上量到的大约是：
+
+| 容器            | 内存    |
+| ------------- | ----- |
+| node-exporter | 10MB  |
+| prometheus    | 30MB  |
+| n9e           | 210MB |
+| n9e-mysql     | 500MB |
+
 ```bash
-# 查看各组件资源占用
-docker stats --no-stream node-exporter prometheus n9e
-ps aux | grep -E "python3 ai_analyzer.py|python3 high_cpu_test.py"
+sudo docker stats --no-stream node-exporter prometheus n9e n9e-mysql
 ```
 
-预期资源占用：
-
-- 总内存：约1.5-2GB
-- CPU使用率：测试期间会因测试程序升高，恢复后会降至正常水平
+测试期间 CPU 会接近打满，进程被结束后在一分钟窗口里回落。
 
 ##### 12.6.1.6 清理与停止
 
 ```bash
-# 停止测试程序（如果未被自动终止）
-pkill -f high_cpu_test.py
+kill $(pgrep -f '[h]igh_cpu_test.py') 2>/dev/null || true
+kill $(pgrep -f '[a]i_analyzer.py') 2>/dev/null || true
 
-# 停止AI分析服务
-pkill -f ai_analyzer.py
-
-# 停止所有容器
-docker stop node-exporter prometheus n9e
-
-# 启动所有容器（如需重新测试）
-docker start node-exporter prometheus n9e
-
-# 彻底清理（包括数据）
-docker rm -f node-exporter prometheus n9e
-docker volume rm prometheus-data n9e-data
-rm -f ai_analyzer.py high_cpu_test.py restart_process.yml
+sudo docker rm -f node-exporter prometheus n9e n9e-mysql
+sudo docker volume rm prometheus-data n9e-mysql
+sudo rm -rf /root/aiops-cpu
 ```
 
 ##### 12.6.1.7 流程说明
 
-这个Demo完整展示了从CPU异常到自动恢复的全流程：
-
-1. 测试程序导致CPU使用率升高
-2. Node Exporter采集CPU指标并提供给Prometheus
-3. Prometheus存储指标数据并提供查询接口
-4. N9E定期查询Prometheus，当CPU使用率超过阈值时触发告警
-5. 告警触发AI分析服务，该服务识别出占用CPU最高的进程
-6. AI分析服务调用Ansible自动终止异常进程
-7. 系统CPU使用率恢复正常
-
-整个流程无需人工干预，体现了AIOps的核心价值：通过自动化和智能化技术，实现IT系统的自我监控、自我诊断和自我修复。
+1. `high_cpu_test.py` 占满除一个核以外的 CPU。
+2. Node Exporter 提供主机指标，Prometheus 每 10 秒抓一次。
+3. 夜莺每 15 秒用 1 分钟窗口算整机 CPU。超过 70% 并持续 60 秒后，按通知规则 `cpu-webhook` 把告警数组 POST 到
+   `http://127.0.0.1:5000/alert`。
+4. 分析服务在这个数组里确认不是恢复事件，再找出 `high_cpu_test.py`。
+5. Ansible 在本机执行 `pkill`，只结束这个测试程序。
+6. CPU 回到正常。整段不需要在页面上点保存。
 
 #### 12.6.2 加入AI分析
 
-解决「从指标异常到根因定位」的自动化推理问题。
+12.6.1 是能在实验机上跑完的闭环。这一节是在那条闭环上再加异常检测和根因判断，下面的代码是算法示例，不另起一套环境。
 
 ##### 12.6.2.1 AI分析的核心目标（针对本Demo）
 
